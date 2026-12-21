@@ -49,6 +49,9 @@ $settingsPath = Join-Path $temporary '.local\launcher.xml'
 [LauncherFiles]::Write($settingsPath, '<LauncherSettings><Seamless>false</Seamless></LauncherSettings>')
 [LauncherFiles]::Write($settingsPath, '<LauncherSettings><Seamless>true</Seamless></LauncherSettings>')
 $serializer = New-Object Xml.Serialization.XmlSerializer([LauncherSettings])
+Assert (-not ([LauncherSettings]::new()).ControllerHelper) 'Controller helper must default off.'
+$legacy = [IO.StringReader]::new('<LauncherSettings><Seamless>false</Seamless></LauncherSettings>')
+try { Assert (-not $serializer.Deserialize($legacy).ControllerHelper) 'Legacy settings enabled controller helper.' } finally { $legacy.Dispose() }
 $stream = [IO.File]::OpenRead($settingsPath)
 try { Assert ($serializer.Deserialize($stream).Seamless) 'Settings overwrite failed.' } finally { $stream.Dispose() }
 # Construct controls without showing the launcher or executing the backend/game.
@@ -116,7 +119,7 @@ try {
     $remote = New-Object PublishedVersion
     $remote.Version = '0.8'
     $remote.Files = New-Object 'Collections.Generic.List[RepoFile]'
-    foreach ($name in @('_launch-Q-Souls-2.exe', '_launch-Q-Souls-2.exe.config', 'VERSION.txt', 'launcher/Start-Q-Souls-2.ps1')) {
+    foreach ($name in @('_launch-Q-Souls-2.exe', '_launch-Q-Souls-2.exe.config', 'VERSION.txt', 'runtime/QSoulsRuntime.dll', 'launcher/Start-Q-Souls-2.ps1')) {
         $entry = New-Object RepoFile; $entry.Path = $name; $remote.Files.Add($entry)
     }
     [IO.File]::WriteAllText((Join-Path $temporary 'VERSION.txt'), '0.7')
@@ -229,7 +232,7 @@ try {
 $exe = [IO.File]::ReadAllBytes((Join-Path $repository '_launch-Q-Souls-2.exe'))
 $pe = [BitConverter]::ToInt32($exe, 0x3c)
 Assert ([BitConverter]::ToUInt16($exe, $pe + 24 + 68) -eq 2) 'Executable uses the console subsystem.'
-foreach ($file in @('launcher\Start-Q-Souls-2.ps1', 'launcher\Initialize-SeamlessRuntime.ps1', 'tools\Build-Launcher.ps1', 'tools\Build-LauncherIcon.ps1', 'tools\Open-SaveFolder.ps1')) {
+foreach ($file in @('launcher\Start-Q-Souls-2.ps1', 'launcher\Initialize-SeamlessRuntime.ps1', 'tools\Build-Launcher.ps1', 'tools\Build-LauncherIcon.ps1', 'tools\Build-Runtime.ps1', 'tools\Open-SaveFolder.ps1')) {
     $tokens = $null; $errors = $null
     [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $repository $file), [ref]$tokens, [ref]$errors)
     Assert ($errors.Count -eq 0) "PowerShell syntax failed: $file"

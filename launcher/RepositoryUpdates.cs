@@ -210,7 +210,7 @@ public static class RepositoryUpdates
         foreach (var game in Process.GetProcessesByName("DarkSoulsII")) { game.Dispose(); throw new IOException("Close Dark Souls II: Scholar of the First Sin before updating."); }
     }
     public static bool Distributable(PublishedVersion release) {
-        return release != null && release.Files != null && new[] { "_launch-Q-Souls-2.exe", "_launch-Q-Souls-2.exe.config", "VERSION.txt", "launcher/Start-Q-Souls-2.ps1" }.All(name => release.Files.Any(f => f.Path.Equals(name, StringComparison.OrdinalIgnoreCase)));
+        return release != null && release.Files != null && new[] { "_launch-Q-Souls-2.exe", "_launch-Q-Souls-2.exe.config", "VERSION.txt", "runtime/QSoulsRuntime.dll", "launcher/Start-Q-Souls-2.ps1" }.All(name => release.Files.Any(f => f.Path.Equals(name, StringComparison.OrdinalIgnoreCase)));
     }
     public static string Prepare(string root, PublishedVersion release) { return Prepare(root, release, false); }
     public static string Prepare(string root, PublishedVersion release, bool repair) {

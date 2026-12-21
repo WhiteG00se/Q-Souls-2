@@ -34,6 +34,7 @@ function New-UpdateFixture($name) {
         'data/new.txt' = 'new file'
         'data/old.txt' = 'new content'
         'launcher/Start-Q-Souls-2.ps1' = '# fixture, never executed'
+        'runtime/QSoulsRuntime.dll' = 'fixture, never loaded'
         '_launch-Q-Souls-2.exe.config' = '<fixture />'
         '_launch-Q-Souls-2.exe' = 'fixture, never executed'
         'SeamlessCoop_here/.gitkeep' = ''

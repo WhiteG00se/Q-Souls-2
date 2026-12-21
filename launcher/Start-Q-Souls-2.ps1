@@ -48,7 +48,8 @@ try {
         throw 'Close Dark Souls II: Scholar of the First Sin before using this launcher.'
     }
     $repository = Split-Path -Parent $PSScriptRoot
-    $dlls = @()
+    $runtime = Join-Path $repository 'runtime\QSoulsRuntime.dll'
+    $dlls = @($runtime)
     $optionalRoot = Join-Path $repository 'SeamlessCoop_here'
     $packageFiles = @(Get-ChildItem -LiteralPath $optionalRoot -Force -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ne '.gitkeep' })
@@ -63,6 +64,12 @@ try {
         Write-Host 'Mode: Q-Souls-2 + Seamless Co-op'
     }
     else { Write-Host 'Mode: Q-Souls-2' }
+    $controllerHelper = $false
+    $helperSettingsPath = Join-Path $repository '.local\launcher.xml'
+    if (Test-Path -LiteralPath $helperSettingsPath -PathType Leaf) {
+        [xml]$helperSettings = Get-Content -LiteralPath $helperSettingsPath -Raw
+        $controllerHelper = $helperSettings.LauncherSettings.ControllerHelper -eq 'true'
+    }
     if (-not $SaveExtension) {
         $SaveExtension = 'sl2'
         $settingsPath = Join-Path $repository '.local\launcher.xml'
@@ -87,7 +94,7 @@ try {
         else { throw "Save extension .$SaveExtension requires Seamless Co-op. Enable Seamless Co-op or select .sl2." }
     }
     Write-Host "Save file: DS2SOFS0000.$SaveExtension"
-    foreach ($required in @((Join-Path $repository 'VERSION.txt'))) {
+    foreach ($required in @($runtime, (Join-Path $repository 'VERSION.txt'))) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing required mod file: $required" }
     }
     if ($CheckOnly) { Write-Host 'Checks passed; game not launched.'; exit 0 }
@@ -139,15 +146,18 @@ try {
     }
     $previousAppId = $env:SteamAppId
     $previousGameId = $env:SteamGameId
+    $previousControllerHelper = $env:QSOULS_CONTROLLER_HELPER
     try {
+        $env:QSOULS_CONTROLLER_HELPER = if ($controllerHelper) { '1' } else { '0' }
         $env:SteamAppId = '335300'
         $env:SteamGameId = '335300'
         $gameId = [ExternalModLauncher]::Launch((Join-Path $gamePath 'DarkSoulsII.exe'), $workingDirectory, [string[]]$dlls)
-        Write-Host "Game launched. Process: $gameId"
+        Write-Host "Mod loaded. Game process: $gameId"
     }
     finally {
         $env:SteamAppId = $previousAppId
         $env:SteamGameId = $previousGameId
+        $env:QSOULS_CONTROLLER_HELPER = $previousControllerHelper
     }
     exit 0
 }

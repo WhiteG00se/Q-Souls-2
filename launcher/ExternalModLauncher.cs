@@ -31,6 +31,10 @@ public static class ExternalModLauncher
     static extern IntPtr GetModuleHandle(string name);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
     static extern IntPtr GetProcAddress(IntPtr module, string name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
+    [DllImport("kernel32.dll")]
+    static extern bool FreeLibrary(IntPtr module);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern IntPtr CreateRemoteThread(IntPtr process, IntPtr attributes, UIntPtr stackSize,
         IntPtr start, IntPtr parameter, uint flags, out uint threadId);
@@ -69,7 +73,7 @@ public static class ExternalModLauncher
         finally { CloseHandle(thread); }
     }
 
-    static void LoadMod(ProcessInfo process, string dll)
+    static IntPtr LoadMod(ProcessInfo process, string dll)
     {
         byte[] path = Encoding.Unicode.GetBytes(dll + "\0");
         IntPtr memory = VirtualAllocEx(process.process, IntPtr.Zero, (UIntPtr)path.Length, 0x3000, 4);
@@ -82,12 +86,28 @@ public static class ExternalModLauncher
         Check(loadLibrary != IntPtr.Zero, "Could not locate LoadLibraryW.");
         RemoteCall(process.process, loadLibrary, memory);
         VirtualFreeEx(process.process, memory, UIntPtr.Zero, 0x8000);
-        // Thread exit codes truncate x64 handles; verify the loaded module list.
+        // Thread exit codes truncate x64 handles; use the actual remote module address.
         using (var child = System.Diagnostics.Process.GetProcessById((int)process.processId))
             foreach (System.Diagnostics.ProcessModule module in child.Modules)
                 if (string.Equals(module.FileName, dll, StringComparison.OrdinalIgnoreCase))
-                    return;
+                    return module.BaseAddress;
         throw new InvalidOperationException("Could not load " + Path.GetFileName(dll) + "; the game was stopped.");
+    }
+
+    static void InitializeRuntime(IntPtr process, IntPtr remoteModule, string dll)
+    {
+        // Map only to resolve the export offset; do not execute the DLL in PowerShell.
+        IntPtr localModule = LoadLibraryEx(dll, IntPtr.Zero, 1);
+        Check(localModule != IntPtr.Zero, "Could not inspect the Q-Souls runtime.");
+        try
+        {
+            IntPtr entry = GetProcAddress(localModule, "InitializeQSouls");
+            Check(entry != IntPtr.Zero, "Q-Souls runtime initialization export is missing.");
+            IntPtr remoteEntry = new IntPtr(remoteModule.ToInt64() + entry.ToInt64() - localModule.ToInt64());
+            uint code = RemoteCall(process, remoteEntry, IntPtr.Zero);
+            if (code != 0) throw new InvalidOperationException("Q-Souls runtime initialization failed (code " + code + ").");
+        }
+        finally { FreeLibrary(localModule); }
     }
 
     public static int Launch(string executable, string directory, string[] dlls)
@@ -102,7 +122,17 @@ public static class ExternalModLauncher
         bool success = false;
         try
         {
-            foreach (string dll in dlls) LoadMod(process, dll);
+            IntPtr runtimeModule = IntPtr.Zero;
+            string runtimeDll = null;
+            foreach (string dll in dlls)
+            {
+                IntPtr module = LoadMod(process, dll);
+                if (string.Equals(Path.GetFileName(dll), "QSoulsRuntime.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    runtimeModule = module; runtimeDll = dll;
+                }
+            }
+            if (runtimeDll != null) InitializeRuntime(process.process, runtimeModule, runtimeDll);
             Check(ResumeThread(process.thread) != uint.MaxValue, "Could not resume the game.");
             if (WaitForSingleObject(process.process, 2000) == 0)
             {
