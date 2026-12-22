@@ -11,6 +11,6 @@
 - Mod name and version on the title screen
 - Optional controller detection helper
 - Custom save extensions, even without Seamless Co-op
-- All classes start at SL 1 with every stat at 6
+- All starting classes: SL 1 with every stat at 6
 - Level Up & Respec at every bonfire in the level up screen, down to 5 per stat
 
