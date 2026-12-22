@@ -41,6 +41,7 @@ static BOOL replaceImport(void **slot, void *replacement)
 }
 
 #include "SaveExtension.h"
+#include "Scholar.h"
 
 // Explicit initialization lets the launcher report a failure before starting the game.
 __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
@@ -57,6 +58,8 @@ __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
     *slash = 0;
     DWORD saveError = initializeSaveExtension();
     if (saveError) return saveError;
+    DWORD scholarError = initializeScholar(root);
+    if (scholarError) return scholarError;
     initializeControllerHelper(root);
     return ERROR_SUCCESS;
 }

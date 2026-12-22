@@ -12,5 +12,5 @@ $startupObject = Join-Path $temporary 'RuntimeStartup.o'
 if ($LASTEXITCODE -ne 0) { throw 'Runtime compilation failed: RuntimeStartup.c' }
 & $cppCompiler --target=x86_64-w64-mingw32 -std=c++17 -shared -static -fno-exceptions -fno-rtti -O2 -Wall -Wextra -Werror `
     $startupObject (Join-Path $repository 'runtime\ControllerHelper.cpp') `
-    -ldxguid '-Wl,--no-insert-timestamp' -o (Join-Path $repository 'runtime\QSoulsRuntime.dll')
+    (Join-Path $repository 'runtime\TitleOverlay.cpp') -lgdi32 -ldxguid '-Wl,--no-insert-timestamp' -o (Join-Path $repository 'runtime\QSoulsRuntime.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Runtime build failed.' }

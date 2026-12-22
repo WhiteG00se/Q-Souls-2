@@ -90,7 +90,7 @@ try {
         }
     }
     Write-Host "Save file: DS2SOFS0000.$SaveExtension"
-    foreach ($required in @($runtime, (Join-Path $repository 'VERSION.txt'))) {
+    foreach ($required in @($runtime, (Join-Path $repository 'VERSION.txt'), (Join-Path $repository 'assets\audio\title-theme.wav'))) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing required mod file: $required" }
     }
     if ($CheckOnly) { Write-Host 'Checks passed; game not launched.'; exit 0 }

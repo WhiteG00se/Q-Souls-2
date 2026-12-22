@@ -5,3 +5,9 @@
 3. The launcher can keep the mod up to date.
 
 # Features
+- Startup intro is skipped
+- King’s Field IV Title Theme at reduced volume.
+- Mod name and version on the title screen.
+- Optional controller detection helper.
+- Custom save extensions, even without Seamless Co-op.
+- All classes start at SL 1 with every stat at 6.

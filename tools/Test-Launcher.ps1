@@ -30,7 +30,7 @@ function Wait-Settings($form) {
     }
     Assert (-not $form.GetType().GetField('saveFailed', $flags).GetValue($form)) 'Settings save failed.'
 }
-$ini = "; keep comment`r`n[PASSWORD]`r`ncooppassword = old`r`n`r`n[SAVE]`r`nsave_file_extension = sl2`r`n"
+$ini = "; keep comment`r`n[PASSWORD]`r`ncooppassword = old`r`n`r`n[SAVE]`r`nsave_file_extension = SL2`r`n"
 $password = 'literal$1\test=123'
 $updated = [LauncherFiles]::SetPassword($ini, $password)
 Assert ($updated -ceq $ini.Replace('old', $password)) 'Password update changed unrelated settings.'
