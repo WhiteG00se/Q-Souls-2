@@ -1,9 +1,46 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <string.h>
 #include <wchar.h>
 #include "ControllerHelper.h"
 
 static HMODULE self;
+
+static void **findImportInImage(BYTE *base, const char *library, const char *name)
+{
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
+    IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + dos->e_lfanew);
+    DWORD rva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    if (!rva) return NULL;
+    IMAGE_IMPORT_DESCRIPTOR *desc = (IMAGE_IMPORT_DESCRIPTOR *)(base + rva);
+    for (; desc->Name; ++desc) {
+        if (_stricmp((char *)(base + desc->Name), library) != 0) continue;
+        if (!desc->OriginalFirstThunk) return NULL;
+        IMAGE_THUNK_DATA64 *names = (IMAGE_THUNK_DATA64 *)(base + desc->OriginalFirstThunk);
+        IMAGE_THUNK_DATA64 *slots = (IMAGE_THUNK_DATA64 *)(base + desc->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME *entry = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
+            if (strcmp((char *)entry->Name, name) == 0) return (void **)&slots->u1.Function;
+        }
+    }
+    return NULL;
+}
+
+static void **findImport(const char *library, const char *name)
+{
+    return findImportInImage((BYTE *)GetModuleHandleW(NULL), library, name);
+}
+
+static BOOL replaceImport(void **slot, void *replacement)
+{
+    DWORD oldProtect, ignored;
+    if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &oldProtect)) return FALSE;
+    InterlockedExchangePointer(slot, replacement);
+    return VirtualProtect(slot, sizeof(*slot), oldProtect, &ignored);
+}
+
+#include "SaveExtension.h"
 
 // Explicit initialization lets the launcher report a failure before starting the game.
 __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
@@ -18,6 +55,8 @@ __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
     slash = wcsrchr(root, L'\\');
     if (!slash) return ERROR_BAD_PATHNAME;
     *slash = 0;
+    DWORD saveError = initializeSaveExtension();
+    if (saveError) return saveError;
     initializeControllerHelper(root);
     return ERROR_SUCCESS;
 }

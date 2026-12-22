@@ -26,10 +26,10 @@ $statements = $body.Body.Statements
 $selection = @($statements | Where-Object { $_.Extent.Text -match '^\$(controllerHelper|helperSettingsPath)\s*=' -or $_.Extent.Text -match '^if \(Test-Path -LiteralPath \$helperSettingsPath' })
 $previous = @($statements | Where-Object { $_.Extent.Text -match '^\$previous\w+\s*=' })
 $launch = $statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] -and $_.Extent.Text.Contains('[ExternalModLauncher]::Launch') }
-Assert ($selection.Count -eq 3 -and $previous.Count -eq 3 -and $launch) 'Launch script test sections not found.'
+Assert ($selection.Count -eq 3 -and $previous.Count -eq 6 -and $launch) 'Launch script test sections not found.'
 $repository = $temporary
-$gamePath = $temporary; $workingDirectory = $temporary; $dlls = @()
-$names = @('SteamAppId', 'SteamGameId', 'QSOULS_CONTROLLER_HELPER')
+$gamePath = $temporary; $workingDirectory = $temporary; $dlls = @(); $useSeamless = $false; $SaveExtension = 'sl2'
+$names = @('SteamAppId', 'SteamGameId', 'QSOULS_SEAMLESS', 'QSOULS_SAVE_EXTENSION', 'QSOULS_SAVE_ROOT', 'QSOULS_CONTROLLER_HELPER')
 $original = @{}
 foreach ($name in $names) { $original[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, 'fixture-parent') }
 try {

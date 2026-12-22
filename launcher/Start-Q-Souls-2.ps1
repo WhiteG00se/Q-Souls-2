@@ -89,10 +89,6 @@ try {
             else { throw 'Save the selected extension in the launcher before playing.' }
         }
     }
-    elseif ($SaveExtension -ine 'sl2') {
-        if ($CheckOnly) { Write-Host "Save extension .$SaveExtension requires Seamless Co-op (vanilla Dark Souls II always uses .sl2)." }
-        else { throw "Save extension .$SaveExtension requires Seamless Co-op. Enable Seamless Co-op or select .sl2." }
-    }
     Write-Host "Save file: DS2SOFS0000.$SaveExtension"
     foreach ($required in @($runtime, (Join-Path $repository 'VERSION.txt'))) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing required mod file: $required" }
@@ -146,17 +142,26 @@ try {
     }
     $previousAppId = $env:SteamAppId
     $previousGameId = $env:SteamGameId
+    $previousSeamless = $env:QSOULS_SEAMLESS
+    $previousExtension = $env:QSOULS_SAVE_EXTENSION
+    $previousSaveRoot = $env:QSOULS_SAVE_ROOT
     $previousControllerHelper = $env:QSOULS_CONTROLLER_HELPER
     try {
         $env:QSOULS_CONTROLLER_HELPER = if ($controllerHelper) { '1' } else { '0' }
         $env:SteamAppId = '335300'
         $env:SteamGameId = '335300'
+        $env:QSOULS_SEAMLESS = if ($useSeamless) { '1' } else { '0' }
+        $env:QSOULS_SAVE_EXTENSION = $SaveExtension
+        $env:QSOULS_SAVE_ROOT = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'DarkSoulsII'
         $gameId = [ExternalModLauncher]::Launch((Join-Path $gamePath 'DarkSoulsII.exe'), $workingDirectory, [string[]]$dlls)
         Write-Host "Mod loaded. Game process: $gameId"
     }
     finally {
         $env:SteamAppId = $previousAppId
         $env:SteamGameId = $previousGameId
+        $env:QSOULS_SEAMLESS = $previousSeamless
+        $env:QSOULS_SAVE_EXTENSION = $previousExtension
+        $env:QSOULS_SAVE_ROOT = $previousSaveRoot
         $env:QSOULS_CONTROLLER_HELPER = $previousControllerHelper
     }
     exit 0
