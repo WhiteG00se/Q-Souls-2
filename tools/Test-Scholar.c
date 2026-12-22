@@ -223,6 +223,85 @@ static int testClasses(unsigned flags)
     return 0;
 }
 
+static float paramFloat(const BYTE *row, size_t offset) { float value; memcpy(&value, row+offset, 4); return value; }
+
+static int testHealing(void)
+{
+    enum { rows = HealRows+2, start = 64+24*rows };
+    static BYTE file[start + DamageRow*rows], before[sizeof(file)];
+    unsigned ids[rows] = {32010000, ExcerptHeal}, count = 2; // The first row is a cast flash.
+    static const unsigned groups[] = {3201,3202,3204,3205,3208};
+    for (int i=0; i<5; ++i)
+        for (int j=10; j<=14; ++j) ids[count++] = groups[i]*10000 + j;
+    ids[count++] = 33200000; // Warmth
+    CHECK(count == rows);
+    file[10] = rows;
+    file[0x2d] = 4;
+    strcpy((char *)file+12, "DAMAGE_PARAM");
+    for (int i=0; i<rows; ++i) {
+        *(DWORD *)(file+64+24*i) = ids[i];
+        *(DWORD *)(file+72+24*i) = start + DamageRow*i;
+        BYTE *row = file + start + DamageRow*i;
+        BOOL sunlight = ids[i]/10000 == 3205 || ids[i]/10000 == 3208;
+        *(float *)(row+0x34) = sunlight ? 10 : 3;
+        *(float *)(row+0x74) = sunlight ? 12 : 0;
+        row[0x40] = ids[i] == ExcerptHeal ? 4 : 12;
+    }
+    memcpy(before, file, sizeof(file));
+    *(DWORD *)(file+64+24) = 1; // A missing heal leaves everything untouched.
+    CHECK(!applyHealing(file, sizeof(file)));
+    CHECK(!memcmp(file+start, before+start, sizeof(file)-start));
+    *(DWORD *)(file+64+24) = ExcerptHeal;
+    CHECK(applyHealing(file, sizeof(file)));
+    for (int i=0; i<rows; ++i) {
+        BYTE *row = file + start + DamageRow*i, *old = before + start + DamageRow*i;
+        float radius = healRadius(ids[i]);
+        CHECK(radius == (!i || i == rows-1 ? 0 : i < 17 ? 40 : 60));
+        if (radius) {
+            CHECK(paramFloat(row,0x34) == radius && row[0x40] == 12);
+            CHECK(paramFloat(row,0x74) == (radius == 60 ? 60 : 0));
+            memcpy(old+0x34, row+0x34, 4);
+            memcpy(old+0x74, row+0x74, 4);
+            old[0x40] = 12;
+        }
+    }
+    CHECK(!memcmp(file, before, sizeof(file)));
+    return 0;
+}
+
+static int testBlocking(void)
+{
+    // Greatshield +10, boss dagger +5, bow, NPC weapon.
+    static const unsigned ids[] = {11510, 1130, 4200, 900};
+    enum { rows = ARRAYSIZE(ids), start = 64+24*rows };
+    BYTE file[start + ReinforceRow*rows] = {0}, before[sizeof(file)];
+    file[10] = rows;
+    file[0x2d] = 4;
+    strcpy((char *)file+12, "WEAPON_REINFORCE_PARAM");
+    for (int i=0; i<rows; ++i) {
+        *(DWORD *)(file+64+24*i) = ids[i];
+        *(DWORD *)(file+72+24*i) = start + ReinforceRow*i;
+        BYTE *row = file + start + ReinforceRow*i;
+        for (int j=0; j<ReinforceRow; j+=4) *(float *)(row+j) = 7;
+        *(float *)(row+0x50) = ids[i] == 4200 ? 0 : 100;
+        *(int *)(row+0x48) = ids[i] == 1130 ? 5 : 10;
+    }
+    memcpy(before, file, sizeof(file));
+    CHECK(!applyBlocking(file, sizeof(file)-1) && !memcmp(file, before, sizeof(file)));
+    CHECK(applyBlocking(file, sizeof(file)));
+    BYTE *shield = file + start, *dagger = shield + ReinforceRow;
+    CHECK(paramFloat(shield,0x50) == 91 && paramFloat(dagger,0x50) == 85);
+    CHECK(paramFloat(shield,0x74) == 70 && paramFloat(shield,0x88) == 73.5f && paramFloat(shield,0x9c) == 77);
+    CHECK(paramFloat(dagger,0x74) == 50 && paramFloat(dagger,0x88) == 55 && paramFloat(dagger,0x9c) == 55);
+    for (int i=0; i<2; ++i) { // Only physical block and stability may differ.
+        BYTE *row = shield + ReinforceRow*i, *old = before + start + ReinforceRow*i;
+        memcpy(old+0x50, row+0x50, 4);
+        memcpy(old+0x74, row+0x74, 44);
+    }
+    CHECK(!memcmp(file, before, sizeof(file)));
+    return 0;
+}
+
 static void dummy(void *state) { (void)state; }
 static int releases, volumePercent;
 static BOOL nativeMuted;
@@ -309,6 +388,7 @@ int wmain(int argc, wchar_t **argv)
     skipLogo(state);
     CHECK(state[8] == 4 && !state[9]);
     CHECK(!testClasses(0) && !testClasses(3) && !testClasses(0x84));
+    CHECK(!testHealing() && !testBlocking());
     CHECK(readTheme(argv[2]));
     enterMain = enterGame = enterPrologue = leaveTitle = dummy;
     enterTopMenu = leaveTopMenu = dummy;
@@ -336,6 +416,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

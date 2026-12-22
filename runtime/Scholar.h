@@ -80,7 +80,7 @@ static const struct {
     {0x10bdbb0, 0xfdcd0, (void **)&enterPrologue, onPrologue},
     {0x10bdc00, 0xfde30, (void **)&enterGame, onGame},
     {0x10bc590, 0xef060, (void **)&leaveTitle, onLeave},
-    {0x10d9b28, 0xb2e770, (void **)&loadParam, loadClassParam}
+    {0x10d9b28, 0xb2e770, (void **)&loadParam, loadGameParam}
 };
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
