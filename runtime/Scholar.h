@@ -46,6 +46,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image)) return FALSE;
+    if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
         if (*(uintptr_t *)(image + scholarHooks[i].slot) != base + scholarHooks[i].target) return FALSE;
     return !memcmp(image + 0xfd9fb, "\xc7\x43\x20\x04\x00\x00\x00", 7) &&

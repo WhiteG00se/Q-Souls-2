@@ -86,6 +86,24 @@ static int testLevelCursor(void)
     return 0;
 }
 
+static int priceStyleId, blueNumber, normalNumber;
+
+static void *resolvePrice(BYTE *row, void *layout, int id, int x, int y, BYTE child)
+{
+    if (layout != &priceStyleId || id != 0x11 || x || y) abort();
+    if (child) *(int **)(row + 0x30) = priceStyleId == 0x99 ? &blueNumber : &normalNumber;
+    else *(int **)(row + 0x40) = layout;
+    return row;
+}
+
+static void setPriceStyle(BYTE *target, int style, BYTE flag, float delay)
+{
+    if (flag || delay) abort();
+    **(int **)target = style;
+}
+
+static void writeNumber(void *target, int number) { **(int **)target = number; }
+
 static int testLevel(void)
 {
     LevelDraft d = {.level=3, .original=3, .target=3, .souls=100, .remaining=100, .price=100};
@@ -105,6 +123,16 @@ static int testLevel(void)
     d.delta[0] = d.assigned = -2;
     d.available = 2;
     CHECK(previewPrice(&d) == -2 && d.price == 100);
+    void *widget[6] = {&normalNumber, NULL, NULL, NULL, NULL, &priceStyleId};
+    priceStyleId = 0x67;
+    drawPrice((BYTE *)widget, previewPrice(&d), resolvePrice, setPriceStyle, writeNumber);
+    CHECK(priceStyleId == 0x99 && blueNumber == 2 && normalNumber == 0);
+    d.available = 1;
+    drawPrice((BYTE *)widget, previewPrice(&d), resolvePrice, setPriceStyle, writeNumber);
+    CHECK(blueNumber == 1 && normalNumber == 0);
+    LevelDraft capped = {.available=1, .stats={99,99,99,99,99,99,99,99,98}};
+    CHECK(priceRowStat(&capped,0) == 99 && priceRowStat(&capped,8) == 98);
+    d.available = 2;
     d.vessel = 1;
     CHECK(previewPrice(&d) == 100 && previewOffset(&d) == 2);
     d.vessel = 0;
@@ -117,6 +145,9 @@ static int testLevel(void)
     d.delta[8] = 2;
     d.available = d.assigned = 0;
     CHECK(previewPrice(&d) == 100 && previewOffset(&d) == 0);
+    priceStyleId = 0x98;
+    drawPrice((BYTE *)widget, previewPrice(&d), resolvePrice, setPriceStyle, writeNumber);
+    CHECK(priceStyleId == 0x98 && normalNumber == 100 && blueNumber == 1);
     CHECK(levelChanged(&d) && validLevel(&d) && canBuy(&d));
     --d.remaining;
     CHECK(!canBuy(&d) && !validLevel(&d));

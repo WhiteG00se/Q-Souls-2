@@ -84,15 +84,38 @@ static int previewPrice(LevelDraft *d)
     return !d->vessel && d->available > 0 ? -d->available : d->price;
 }
 
-static void showPrice(void *widget, int value)
+// The price row normally shows a max-level label when all effective stats
+// are capped. While redistributing, check the edited base stats instead.
+static short priceRowStat(LevelDraft *d, unsigned stat)
 {
-    if (value >= 0) {
-        NATIVE(0x29890, void, void *, int)(widget, value);
-        return;
+    if (!d->vessel && d->available > 0 && stat < 9) return d->stats[stat];
+    return NATIVE(0x38d510, short, LevelDraft *, unsigned)(d, stat);
+}
+
+typedef void *(*ResolvePriceRow)(BYTE *, void *, int, int, int, BYTE);
+typedef void (*SetPriceStyle)(BYTE *, int, BYTE, float);
+
+static void drawPrice(BYTE *widget, int value, ResolvePriceRow resolve, SetPriceStyle style,
+                      void (*number)(void *, int))
+{
+    _Alignas(16) BYTE row[0x90];
+    if (value < 0) {
+        // Resolve the parent from the price text's layout (+0x58 - 0x30).
+        void *layout = *(void **)(widget + 0x28);
+        resolve(row, layout, 0x11, 0, 0, 0);
+        style(row + 0x40, 0x99, 0, 0.0f);
+        // Each color has its own text field. Fetch the visible one after switching.
+        resolve(row, layout, 0x11, 0, 0, 1);
+        widget = row + 0x30;
+        value = -value;
     }
-    wchar_t text[24];
-    swprintf(text, ARRAYSIZE(text), L"%d %ls", -value, value == -1 ? L"pt" : L"pts");
-    NATIVE(0x299c0, void, void *, const wchar_t *)(widget, text);
+    number(widget, value);
+}
+
+static void showPrice(BYTE *widget, int value)
+{
+    drawPrice(widget, value, (ResolvePriceRow)(scholarBase + 0xca8a0),
+              (SetPriceStyle)(scholarBase + 0x20bd0), NATIVE(0x29890, void, void *, int));
 }
 
 typedef struct {
@@ -258,7 +281,7 @@ static const struct { DWORD site, target; void *handler; } levelCalls[] = {
     {0xca0d4, 0x105b00, afterLevelConfirm}, {0xc81bf, 0xc8020, destroyLevel},
     {0xce3de, 0x1093b0, levelInput},
     {0xcd105, 0x1fb960, previewOffset}, {0xcd2ab, 0x1fb940, previewPrice},
-    {0xcd3ca, 0x29890, showPrice},
+    {0xcd305, 0x38d510, priceRowStat}, {0xcd3ca, 0x29890, showPrice},
     {0xd72bb, 0x2b240, addLevel}, {0xd9113, 0x56450, submenuJob},
     {0xd73f1, 0xd87c0, bonfireGroup},
     {0xce1aa, 0x1fb6e0, canLower}, {0xce1bc, 0x1fb890, lowerStat},
@@ -275,7 +298,9 @@ static BOOL levelLayout(BYTE *image)
         memcpy(&displacement, image + site + 1, 4);
         if (image[site] != 0xe8 || site + 5 + displacement != levelCalls[i].target) return FALSE;
     }
-    return !memcmp(image + 0xc654a, "\x48\x8d\x97\x58\x01\x00\x00", 7);
+    return !memcmp(image + 0xc654a, "\x48\x8d\x97\x58\x01\x00\x00", 7) &&
+           !memcmp(image + 0xcd338, "\xe8\x63\xd5\xff\xff", 5) &&
+           !memcmp(image + 0xcd146, "\x81\xc3\x98\x00\x00\x00", 6);
 }
 
 // Place jump stubs within rel32 range in the existing Present dispatch page.
