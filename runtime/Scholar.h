@@ -3,6 +3,7 @@
 #include "StartingClasses.h"
 #include "TitleMusic.h"
 #include "Respec.h"
+#include "FallDamage.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -85,7 +86,7 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x1616cbc || !levelLayout(image)) return FALSE;
+    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
@@ -134,7 +135,7 @@ static DWORD initializeScholar(const wchar_t *root)
     if (error) return error;
     error = initializeQuality(root, image);
     if (error) return error;
-    if (!installPresentation(image)) return ERROR_WRITE_FAULT;
+    if (!installPresentation(image) || !capFallDamage(image)) return ERROR_WRITE_FAULT;
     eventUpdate = *update;
     if (!replaceImport(update, updateTitleMusic)) return ERROR_WRITE_FAULT;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i) {

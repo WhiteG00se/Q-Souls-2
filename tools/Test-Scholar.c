@@ -302,6 +302,22 @@ static int testBlocking(void)
     return 0;
 }
 
+static int testFallDamage(BYTE *image)
+{
+    // Both jumps must land on the same instruction: the tiered formula after the lethal check.
+    BYTE *site = image + FallDamageSite, before[64];
+    memcpy(before, site, sizeof(before));
+    CHECK(fallDamageLayout(image) && site[8] == 0x72);
+    BYTE *formula = site + 10 + site[9];
+    CHECK(!memcmp(formula, "\xf3\x0f\x10\x87\xfc\x01\x00\x00", 8)); // Reads the 10 m tier.
+    CHECK(capFallDamage(image) && !fallDamageLayout(image));
+    CHECK(!memcmp(site, before + 3, 5)); // Maximum HP conversion is kept.
+    CHECK(!memcmp(site + 5, "\xf3\x44\x0f\x5d\x8f\xf8\x01\x00\x00", 9)); // Height is capped at the 7 m tier.
+    CHECK(site[14] == 0xeb && site + 16 + site[15] == formula);
+    CHECK(!memcmp(site + 16, before + 16, sizeof(before) - 16));
+    return 0;
+}
+
 static void dummy(void *state) { (void)state; }
 static int releases, volumePercent;
 static BOOL nativeMuted;
@@ -366,6 +382,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!failure);
     CHECK(!testQualityRow());
     CHECK(*factory==oldFactory && *device==oldDevice);
+    CHECK(!testFallDamage(image));
     CHECK(installPresentation(image));
     CHECK(!levelLayout(image));
     for (size_t i=0; i<ARRAYSIZE(levelCalls); ++i) {
@@ -416,6 +433,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }
