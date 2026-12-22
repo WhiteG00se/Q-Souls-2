@@ -5,6 +5,7 @@
 3. The launcher can keep the mod up to date.
 
 # Features
+- 12 languages support: English, French, German, Italian, Spanish (Spain), Spanish (Latin America), Portuguese (Brazil), Polish, Russian, Japanese, Korean, Traditional Chinese.
 - Startup intro is skipped
 - King’s Field IV Title Theme at reduced volume.
 - Mod name and version on the title screen.
