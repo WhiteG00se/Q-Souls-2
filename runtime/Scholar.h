@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "StartingClasses.h"
 #include "TitleMusic.h"
+#include "Respec.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -44,7 +45,7 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x10d9b30) return FALSE;
+    if (size < 0x1616cbc || !levelLayout(image)) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
         if (*(uintptr_t *)(image + scholarHooks[i].slot) != base + scholarHooks[i].target) return FALSE;
     return !memcmp(image + 0xfd9fb, "\xc7\x43\x20\x04\x00\x00\x00", 7) &&
@@ -65,11 +66,10 @@ static BOOL installPresentation(BYTE *image)
     if (!slot) return FALSE;
     *slot = presentTitle;
     DWORD old;
-    if (!VirtualProtect(slot, 4096, PAGE_READONLY, &old) ||
-        !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) {
-        VirtualFree(slot, 0, MEM_RELEASE);
-        return FALSE;
-    }
+    // Even a partial installation can reference this page. Keep it until
+    // process exit, including when the launcher aborts initialization.
+    if (!installLevels(image, (BYTE *)slot + 16) ||
+        !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));
     site[0] = 0xff; site[1] = 0x15;
     memcpy(site+2, &relative, 4);

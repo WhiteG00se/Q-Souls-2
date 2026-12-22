@@ -3,6 +3,136 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 void initializeControllerHelper(const wchar_t *root) { (void)root; }
 
+static int testLevelScreen(BYTE *image, uintptr_t base)
+{
+    const wchar_t *languages[] = {L"Japanese", L"English", L"French", L"Germany",
+        L"Italian", L"Spanish", L"Korean", L"Chinese", L"Russian", L"Polish",
+        L"Portuguese", L"NeutralSpanish"};
+    for (unsigned i=0; i<ARRAYSIZE(languages); ++i) {
+        uintptr_t address = ((uintptr_t *)(image + 0x1588140))[i];
+        CHECK(address >= base && address-base < 0x1588140);
+        CHECK(!wcscmp((wchar_t *)(image + (address-base)), languages[i]));
+        CHECK(*levelTitle(i));
+    }
+    CHECK(!wcscmp(levelTitle(1), L"Level Up & Respec"));
+    CHECK(!wcscmp(levelTitle(3), L"Levelaufstieg & Neuverteilung"));
+    CHECK(!wcscmp(levelTitle(99), levelTitle(1)));
+    _Alignas(16) BYTE group[LevelGroupSize + LevelLayoutSize] = {0};
+    CHECK(!ownsLevelLayout(group));
+    *(BYTE **)(group + 0xc8) = group + LevelGroupSize;
+    group[0x1e] = 1;
+    for (int i=0; i<2; ++i) {
+        CHECK(ownsLevelLayout(group));
+        afterLevelConfirm(group);
+        CHECK(group[0x1e] == 1);
+    }
+    // Verify the layout cleanup matches Scholar's bonfire teardown.
+    int displacement;
+    memcpy(&displacement, image + 0xd5b74, 4);
+    CHECK(image[0xd5b73] == 0xe8 && 0xd5b78 + displacement == 0x20890);
+    return 0;
+}
+
+static int testLevelCursor(void)
+{
+    LevelRow rows[10] = {0}, *items[10];
+    for (int i=0; i<10; ++i) {
+        items[i] = &rows[i];
+        rows[i].id = i;
+        rows[i].state = RowIdle;
+    }
+    LevelMenu menu = {.rows=items, .count=10};
+    DWORD idle[] = {0,0};
+    rows[9].state = RowDisabled;
+    menu.selected = -2;
+    focusLevel(&menu,idle);
+    CHECK(menu.selected == 0 && rows[0].state == RowFocused);
+    for (int i=0; i<9; ++i) {
+        DWORD down[] = {2,2};
+        rows[(i+1)%9].state = RowFocused;
+        focusLevel(&menu,down);
+        CHECK(menu.selected == (i+1)%9 && !down[0] && !down[1]);
+        CHECK(rows[i].state == RowIdle && rows[menu.selected].state == RowFocused);
+    }
+    focusLevel(&menu,(DWORD[]){0,1});
+    CHECK(menu.selected == 0);
+    focusLevel(&menu,(DWORD[]){1,0});
+    CHECK(menu.selected == 8);
+    rows[9].state = RowIdle;
+    focusLevel(&menu,(DWORD[]){0,2});
+    CHECK(menu.selected == 9);
+    focusLevel(&menu,(DWORD[]){0,2});
+    CHECK(menu.selected == 9);
+    focusLevel(&menu,(DWORD[]){2,0});
+    CHECK(menu.selected == 0);
+    focusLevel(&menu,(DWORD[]){1,0});
+    CHECK(menu.selected == 9);
+    rows[9].state = RowDisabled;
+    focusLevel(&menu,idle);
+    CHECK(menu.selected == 0 && rows[0].state == RowFocused);
+    rows[1].state = RowDisabled;
+    focusLevel(&menu,(DWORD[]){0,2});
+    CHECK(menu.selected == 2);
+    menu.selected = 10;
+    focusLevel(&menu,idle);
+    CHECK(menu.selected == 0);
+    DWORD down[] = {2,2};
+    rows[3].id = 4;
+    focusLevel(&menu,down);
+    CHECK(menu.selected == 0 && down[1] == 2);
+    items[3] = NULL;
+    focusLevel(&menu,down);
+    CHECK(menu.selected == 0 && down[1] == 2);
+    return 0;
+}
+
+static int testLevel(void)
+{
+    LevelDraft d = {.level=3, .original=3, .target=3, .souls=100, .remaining=100, .price=100};
+    for (unsigned i=0; i<9; ++i) {
+        d.stats[i] = 6;
+        CHECK(canLower(&d,i));
+        d.stats[i] = 5;
+        CHECK(!canLower(&d,i));
+    }
+    d.stats[0] = 7;
+    CHECK(canLower(&d,0) && !canLower(&d,8) && !canLower(&d,9));
+    d.delta[8] = 1;
+    CHECK(canLower(&d,8)); // Undo a pending increase on a legacy character.
+    d.delta[8] = 0;
+    CHECK(!levelChanged(&d) && !validLevel(&d) && canBuy(&d));
+    d.stats[0] -= 2;
+    d.delta[0] = d.assigned = -2;
+    d.available = 2;
+    CHECK(previewPrice(&d) == -2 && d.price == 100);
+    d.vessel = 1;
+    CHECK(previewPrice(&d) == 100 && previewOffset(&d) == 2);
+    d.vessel = 0;
+    CHECK(d.level + previewOffset(&d) == 3);
+    d.level = 1;
+    CHECK(d.level + previewOffset(&d) == 3);
+    d.level = 3;
+    CHECK(!canLower(&d,0) && !canBuy(&d) && !validLevel(&d));
+    d.stats[8] += 2;
+    d.delta[8] = 2;
+    d.available = d.assigned = 0;
+    CHECK(previewPrice(&d) == 100 && previewOffset(&d) == 0);
+    CHECK(levelChanged(&d) && validLevel(&d) && canBuy(&d));
+    --d.remaining;
+    CHECK(!canBuy(&d) && !validLevel(&d));
+    d.remaining = d.souls = 0;
+    CHECK(!canBuy(&d) && validLevel(&d));
+    --d.stats[0];
+    CHECK(!validLevel(&d));
+    ++d.stats[0];
+    ++d.target;
+    CHECK(!validLevel(&d));
+    --d.target;
+    ++d.delta[8];
+    CHECK(!validLevel(&d));
+    return 0;
+}
+
 static int testClasses(unsigned flags)
 {
     BYTE file[2048] = {0}, expected[2048];
@@ -86,11 +216,22 @@ int wmain(int argc, wchar_t **argv)
         memcpy(image+section->VirtualAddress, view+section->VirtualAddress, section->Misc.VirtualSize);
     UnmapViewOfFile(view); CloseHandle(map); CloseHandle(exe);
     CHECK(scholarLayout(image, size, base));
+    CHECK(!testLevelScreen(image, base));
     CHECK(findImportInImage(image,"fmod_event64.dll","?update@EventSystem@FMOD@@QEAA?AW4FMOD_RESULT@@XZ"));
     CHECK(!scholarLayout(image, size, base+1));
     extern int testOverlay(const wchar_t *);
     CHECK(!testOverlay(argv[2]));
     CHECK(installPresentation(image));
+    CHECK(!levelLayout(image));
+    for (size_t i=0; i<ARRAYSIZE(levelCalls); ++i) {
+        BYTE *site = image + levelCalls[i].site;
+        int offset;
+        memcpy(&offset, site+1, 4);
+        BYTE *stub = site+5+offset;
+        CHECK(!memcmp(stub,"\xff\x25\0\0\0\0",6));
+        CHECK(!memcmp(stub+6,&levelCalls[i].handler,8));
+    }
+    CHECK(!testLevelCursor() && !testLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
     CHECK(image[0xf3124d]==0xff && image[0xf3124e]==0x15);
     DWORD disp;
@@ -129,6 +270,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout and FMOD import, logo, version, class rows, title audio and state transitions.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, title audio and state transitions.");
     return 0;
 }
