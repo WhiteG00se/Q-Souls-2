@@ -7,6 +7,7 @@ namespace {
 constexpr int rates[] = {30,60,120};
 constexpr int angles[] = {40,44,48,52,56,60,64,68};
 constexpr int distances[] = {50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,225,250,275,300};
+constexpr int damageResolutions[] = {720,1080,1440,2160,2880,3240};
 struct Option {
     const wchar_t *key;
     const int *values;
@@ -20,13 +21,16 @@ struct Option {
 Option options[] = {
     {L"FPS",rates,ARRAYSIZE(rates),1,1},
     {L"FOV",angles,ARRAYSIZE(angles),2,2},
-    {L"Camera Distance",distances,ARRAYSIZE(distances),5,5}
+    {L"Camera Distance",distances,ARRAYSIZE(distances),5,5},
+    {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0}
 };
+constexpr int optionCount = ARRAYSIZE(options);
 wchar_t qualityPath[MAX_PATH];
-InlineHook distanceHook, fovHook;
+InlineHook distanceHook, fovHook, enemyDamageHook;
+void *textFieldVtable;
 extern "C" {
-    volatile float cameraFov, cameraScale;
-    void *afterDistance, *afterFov;
+    volatile float cameraFov, cameraScale, damageScale;
+    void *afterDistance, *afterFov, *afterEnemyDamage;
 }
 int row=0;
 void *qualityOwner=nullptr;
@@ -51,10 +55,44 @@ __attribute__((naked)) void setFov()
             "jmp *afterFov(%rip)");
 }
 
-void applyCamera()
+// Scale enemy damage numbers around their bottom edge so they grow upwards
+// without overlapping the HP bar below, and pass translationOnly=0 so the scale applies.
+extern "C" void applyEnemyDamageMatrix(BYTE *node, float *m)
+{
+    float s = damageScale;
+    m[0] = s;
+    m[5] = s;
+    if (s != 1.0f) {
+        BYTE *tf = (*(void **)node == textFieldVtable) ? node : nullptr;
+        for (BYTE *c = *(BYTE **)(node + 0x38); !tf && c; c = *(BYTE **)(c + 0x28))
+            if (*(void **)c == textFieldVtable) tf = c;
+        if (tf) {
+            BYTE *data = *(BYTE **)(tf + 0x38);
+            if (data) {
+                float anchorY = (float)*(int16_t *)(data + 0x0c);
+                if (anchorY == 0.0f && *(int16_t *)(data + 0x0a) == 0)
+                    anchorY = (float)*(uint16_t *)(data + 0x08);
+                m[13] -= (s - 1.0f) * anchorY;
+            }
+        }
+    }
+    typedef void (*SetMat)(BYTE *, const float *, BYTE);
+    ((SetMat)(*(void ***)node)[0x120 / 8])(node, m, 0);
+}
+
+__attribute__((naked)) void scaleEnemyDamage()
+{
+    __asm__("movq %rax, %rcx\n"
+            "leaq 0x60(%rsp), %rdx\n"
+            "call applyEnemyDamageMatrix\n"
+            "jmp *afterEnemyDamage(%rip)");
+}
+
+void applySettings()
 {
     cameraFov=options[1].value()*0.01745329252f;
     cameraScale=options[2].value()/100.f;
+    damageScale=options[3].value()/720.f;
 }
 
 void adjust(int delta)
@@ -63,7 +101,7 @@ void adjust(int delta)
     int next=choice.index+delta;
     if (next<0 || next>=choice.count) return;
     choice.index=next;
-    applyCamera();
+    applySettings();
     wchar_t value[16];
     swprintf(value,ARRAYSIZE(value),L"%d",choice.value());
     saveError=!WritePrivateProfileStringW(L"Quality",choice.key,value,qualityPath);
@@ -90,15 +128,16 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         DeleteObject(rule);
     }
     int top=height*5;
-    for (int i=0;i<3;++i) {
+    for (int i=0;i<optionCount;++i) {
         auto &choice=options[i];
         SetTextColor(dc,row==i ? RGB(214,177,106) : RGB(255,255,255));
         wchar_t value[64];
-        swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),i==1?L"\xb0":i==2?L"%":L"",
+        const wchar_t *unit = i==1 ? L"\xb0" : i==2 ? L"%" : i==3 ? L"p" : L"";
+        swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,
                  choice.index==choice.initial?L" (default)":L"");
-        RECT labelBox={height*3,top,width*3/5,top+height*2};
-        RECT valueBox={width*3/5,top,width-height*3,top+height*2};
-        const wchar_t *name=i==1 ? L"FOV (Y axis)" : choice.key;
+        RECT labelBox={height*3,top,width/2,top+height*2};
+        RECT valueBox={width/2,top,width-height*3,top+height*2};
+        const wchar_t *name = i==1 ? L"FOV (Y axis)" : i==3 ? L"Damage number size" : choice.key;
         drawn=DrawTextW(dc,name,-1,&labelBox,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
         drawn=DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
         top+=height*3;
@@ -135,7 +174,7 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     DWORD directions=buttons[0]|buttons[1];
     if (buttons[0] & 0x200) qualityOwner=nullptr;
     else if (directions & 3) {
-        row=(row+((directions & 1)?2:1))%3;
+        row=(row+((directions & 1)?optionCount-1:1))%optionCount;
         ++revision;
     } else if (directions & 12) adjust((directions & 4)?-1:1);
     return TRUE;
@@ -146,7 +185,7 @@ extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
     if (swprintf(qualityPath,MAX_PATH,L"%ls\\.local\\quality.ini",root)<0) return ERROR_BUFFER_OVERFLOW;
     for (auto &choice:options)
         choice.select(GetPrivateProfileIntW(L"Quality",choice.key,choice.values[choice.initial],qualityPath));
-    applyCamera();
+    applySettings();
     Settings settings;
     settings.fix_aspect=false;
     settings.fps_limit=options[0].value();
@@ -154,9 +193,12 @@ extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
     limiter_set_early(false);
     afterDistance=image+0x49cb03;
     afterFov=image+0x49b187;
+    afterEnemyDamage=image+0x66c38;
+    textFieldVtable=image+0x11de698;
     if (!patches_apply(settings) ||
         !distanceHook.install(image+0x49cafb,reinterpret_cast<void *>(scaleDistance),8) ||
-        !fovHook.install(image+0x49b17f,reinterpret_cast<void *>(setFov),8))
+        !fovHook.install(image+0x49b17f,reinterpret_cast<void *>(setFov),8) ||
+        !enemyDamageHook.install(image+0x66c23,reinterpret_cast<void *>(scaleEnemyDamage),8))
         return ERROR_REVISION_MISMATCH;
     return ERROR_SUCCESS;
 }

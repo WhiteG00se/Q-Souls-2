@@ -49,7 +49,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     CreateDirectoryW(folder,nullptr);
     void *present=(*reinterpret_cast<void ***>(chain.p))[8];
     REQUIRE(!initializeQuality(temporary,image));
-    REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9);
+    REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9 && image[0x66c23]==0xe9);
     openQuality(image);
     auto input=[&](DWORD press,DWORD repeat) {
         DWORD words[7]={press,repeat};
@@ -77,7 +77,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     DWORD other[7]={0x200};
     REQUIRE(!qualityInput(image+1,0,other) && qualityOwner==image);
     REQUIRE(qualityInput(image,1,other) && qualityOwner==image);
-    for (int i=0;i<3;++i) {
+    for (int i=0;i<optionCount;++i) {
         Option &choice=options[i];
         choice.select(-1);
         REQUIRE(choice.index==choice.initial);
@@ -88,7 +88,37 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         REQUIRE((int)GetPrivateProfileIntW(L"Quality",choice.key,0,qualityPath)==choice.value());
         REQUIRE(input(0,2));
     }
-    REQUIRE(row==0 && cameraFov>1.186f && cameraFov<1.187f && cameraScale==3.f);
+    REQUIRE(row==0 && cameraFov>1.186f && cameraFov<1.187f && cameraScale==3.f && damageScale==4.5f);
+    // Verify enemy damage numbers scale from 720p and stay anchored at their bottom edge.
+    static float capturedMat[16];
+    static BYTE capturedFlag = 99;
+    static auto mockSetMat = [](BYTE *, const float *m, BYTE flag) {
+        memcpy(capturedMat, m, sizeof(capturedMat)); capturedFlag = flag;
+    };
+    static void *nodeVt[0x130 / 8] = {};
+    nodeVt[0x120 / 8] = (void *)+mockSetMat;
+    static BYTE mockData[0x20] = {};
+    *(int16_t *)(mockData + 0x0a) = 0;
+    *(int16_t *)(mockData + 0x0c) = 24;
+    static BYTE mockTf[0x40] = {};
+    *(void **)mockTf = textFieldVtable;
+    *(BYTE **)(mockTf + 0x38) = mockData;
+    static BYTE mockNode[0x40] = {};
+    *(void **)mockNode = nodeVt;
+    *(BYTE **)(mockNode + 0x38) = mockTf;
+    auto runMat = [&](int res, float py) {
+        options[3].select(res); applySettings();
+        float m[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 500.f,py,0,1};
+        applyEnemyDamageMatrix(mockNode, m);
+    };
+    runMat(720, 300.f);
+    REQUIRE(capturedFlag==0 && capturedMat[0]==1.f && capturedMat[5]==1.f && capturedMat[13]==300.f);
+    runMat(1440, 300.f);
+    // Bottom edge: 2.0 * 24 + (300 - 24) = 324 == 1.0 * 24 + 300.
+    REQUIRE(capturedMat[0]==2.f && capturedMat[5]==2.f && capturedMat[13]==276.f && capturedMat[12]==500.f);
+    runMat(2160, 300.f);
+    // Bottom edge: 3.0 * 24 + (300 - 48) = 324.
+    REQUIRE(capturedMat[0]==3.f && capturedMat[5]==3.f && capturedMat[13]==252.f);
     REQUIRE(input(0x200,0) && !qualityOwner);
     REQUIRE(!input(0,0));
     active=0;

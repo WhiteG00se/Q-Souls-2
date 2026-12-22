@@ -87,10 +87,12 @@ static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
+    if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
         if (*(uintptr_t *)(image + scholarHooks[i].slot) != base + scholarHooks[i].target) return FALSE;
     return !memcmp(image + 0x49cafb, "\xf3\x0f\x10\xbb\x24\x07\x00\x00\xf3\x0f\x5e\xf8", 12) &&
            !memcmp(image + 0x49b17f, "\xf3\x0f\x10\x8f\x90\x00\x00\x00", 8) &&
+           !memcmp(image + 0x66c23, "\x4c\x8b\x08\x48\x8d\x54\x24\x60\x41\xb0\x01\x48\x8b\xc8\x41\xff\x91\x20\x01\x00\x00", 21) &&
            !memcmp(image + 0xfd9fb, "\xc7\x43\x20\x04\x00\x00\x00", 7) &&
            !memcmp(image + 0xf31245, "\x48\x8b\x0f\x45\x33\xc0\x8b\xd6\x48\x8b\x01\xff\x50\x40\x3d\x01\x00\x7a\x08", 19);
 }
