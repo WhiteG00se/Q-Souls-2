@@ -133,6 +133,7 @@ struct PipelineState {
 };
 
 }
+#include "DisplayMode.h"
 #include "Quality.h"
 namespace {
 struct Renderer {
@@ -307,11 +308,24 @@ struct Renderer {
         return S_OK;
     }
 } renderer;
+SRWLOCK displayLock = SRWLOCK_INIT;
+displaymode::Sync displaySync;
+}
+
+extern "C" void restoreDisplayMode(void)
+{
+    if (!TryAcquireSRWLockExclusive(&displayLock)) return;
+    displaySync.restore();
+    ReleaseSRWLockExclusive(&displayLock);
 }
 
 extern "C" HRESULT presentTitle(IDXGISwapChain *chain, UINT interval, UINT flags)
 {
     if (!(flags & DXGI_PRESENT_TEST)) {
+        if (TryAcquireSRWLockExclusive(&displayLock)) {
+            displaySync.update(chain);
+            ReleaseSRWLockExclusive(&displayLock);
+        }
         Lock guard(&renderLock);
         static int cap=0;
         if (cap!=options[0].value()) {

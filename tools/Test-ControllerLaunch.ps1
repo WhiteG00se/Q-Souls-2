@@ -8,9 +8,10 @@ Add-Type @"
 using System;
 public static class ExternalModLauncher {
     public static bool Fail;
-    public static string Helper, AppId;
+    public static string Helper, DsrFix, AppId;
     public static int Launch(string executable, string directory, string[] dlls) {
         Helper = Environment.GetEnvironmentVariable("QSOULS_CONTROLLER_HELPER");
+        DsrFix = Environment.GetEnvironmentVariable("QSOULS_DSR_FIX");
         AppId = Environment.GetEnvironmentVariable("SteamAppId");
         if (Fail) throw new Exception("Fixture launch failure");
         return 123;
@@ -23,18 +24,24 @@ $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repository
 Assert (-not $errors) 'Launch script syntax errors.'
 $body = $ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] } | Select-Object -First 1
 $statements = $body.Body.Statements
-$selection = @($statements | Where-Object { $_.Extent.Text -match '^\$(controllerHelper|helperSettingsPath)\s*=' -or $_.Extent.Text -match '^if \(Test-Path -LiteralPath \$helperSettingsPath' })
+$selection = @($statements | Where-Object { $_.Extent.Text -match '^\$(controllerHelper|dsrFix|helperSettingsPath)\s*=' -or $_.Extent.Text -match '^if \(Test-Path -LiteralPath \$helperSettingsPath' })
 $previous = @($statements | Where-Object { $_.Extent.Text -match '^\$previous\w+\s*=' })
 $launch = $statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] -and $_.Extent.Text.Contains('[ExternalModLauncher]::Launch') }
-Assert ($selection.Count -eq 3 -and $previous.Count -eq 6 -and $launch) 'Launch script test sections not found.'
+Assert ($selection.Count -eq 4 -and $previous.Count -eq 7 -and $launch) 'Launch script test sections not found.'
 $repository = $temporary
 $gamePath = $temporary; $workingDirectory = $temporary; $dlls = @(); $useSeamless = $false; $SaveExtension = 'sl2'
-$names = @('SteamAppId', 'SteamGameId', 'QSOULS_SEAMLESS', 'QSOULS_SAVE_EXTENSION', 'QSOULS_SAVE_ROOT', 'QSOULS_CONTROLLER_HELPER')
+$names = @('SteamAppId', 'SteamGameId', 'QSOULS_SEAMLESS', 'QSOULS_SAVE_EXTENSION', 'QSOULS_SAVE_ROOT', 'QSOULS_CONTROLLER_HELPER', 'QSOULS_DSR_FIX')
 $original = @{}
 foreach ($name in $names) { $original[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, 'fixture-parent') }
 try {
-    foreach ($xml in @('<LauncherSettings/>', '<LauncherSettings><ControllerHelper>false</ControllerHelper></LauncherSettings>', '<LauncherSettings><ControllerHelper>true</ControllerHelper></LauncherSettings>')) {
-        [IO.File]::WriteAllText((Join-Path $temporary '.local\launcher.xml'), $xml)
+    $cases = @(
+        @{ Xml = '<LauncherSettings/>'; Helper = '0'; DsrFix = '0' },
+        @{ Xml = '<LauncherSettings><ControllerHelper>false</ControllerHelper><DsrDownscalingFix>false</DsrDownscalingFix></LauncherSettings>'; Helper = '0'; DsrFix = '0' },
+        @{ Xml = '<LauncherSettings><ControllerHelper>true</ControllerHelper><DsrDownscalingFix>false</DsrDownscalingFix></LauncherSettings>'; Helper = '1'; DsrFix = '0' },
+        @{ Xml = '<LauncherSettings><ControllerHelper>false</ControllerHelper><DsrDownscalingFix>true</DsrDownscalingFix></LauncherSettings>'; Helper = '0'; DsrFix = '1' }
+    )
+    foreach ($case in $cases) {
+        [IO.File]::WriteAllText((Join-Path $temporary '.local\launcher.xml'), $case.Xml)
         foreach ($failure in @($false, $true)) {
             [ExternalModLauncher]::Fail = $failure
             foreach ($statement in $selection) { . ([scriptblock]::Create($statement.Extent.Text)) }
@@ -42,8 +49,7 @@ try {
             $failed = $false
             try { . ([scriptblock]::Create($launch.Extent.Text)) } catch { $failed = $true }
             Assert ($failed -eq $failure) 'Unexpected fixture launch result.'
-            $expected = if ($xml.Contains('>true<')) { '1' } else { '0' }
-            Assert ([ExternalModLauncher]::Helper -eq $expected -and [ExternalModLauncher]::AppId -eq '335300') 'Launch setting not propagated.'
+            Assert ([ExternalModLauncher]::Helper -eq $case.Helper -and [ExternalModLauncher]::DsrFix -eq $case.DsrFix -and [ExternalModLauncher]::AppId -eq '335300') 'Launch setting not propagated.'
             foreach ($name in $names) { Assert ([Environment]::GetEnvironmentVariable($name) -eq 'fixture-parent') "Parent environment not restored: $name" }
         }
     }
