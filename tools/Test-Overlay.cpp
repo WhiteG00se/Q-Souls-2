@@ -2,7 +2,7 @@
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
-extern "C" int testOverlay(const wchar_t *root)
+extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temporary)
 {
     static volatile LONG active = 1;
     REQUIRE(!initializeTitleOverlay(root, &active));
@@ -43,6 +43,61 @@ extern "C" int testOverlay(const wchar_t *root)
     }
     context->Unmap(copy.p,0);
     REQUIRE(gold>100);
+    scholarImage=(HMODULE)image;
+    wchar_t folder[MAX_PATH];
+    swprintf(folder,MAX_PATH,L"%ls\\.local",temporary);
+    CreateDirectoryW(folder,nullptr);
+    void *present=(*reinterpret_cast<void ***>(chain.p))[8];
+    REQUIRE(!initializeQuality(temporary,image));
+    REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9);
+    openQuality(image);
+    auto input=[&](DWORD press,DWORD repeat) {
+        DWORD words[7]={press,repeat};
+        return qualityInput(image,0,words);
+    };
+    const float backdrop[4]={0.2f,0.4f,0.6f,1.f};
+    context->ClearRenderTargetView(target.p,backdrop);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    context->CopyResource(copy.p,buffer.p);
+    REQUIRE(SUCCEEDED(context->Map(copy.p,0,D3D11_MAP_READ,0,&map)));
+    unsigned selected=0, plain=0, preserved=0;
+    for (UINT y=0;y<t.Height;++y) for (UINT x=0;x<t.Width;++x) {
+        BYTE *pixel=(BYTE *)map.pData+y*map.RowPitch+x*4;
+        if (x<500 || x>1500) {
+            REQUIRE(pixel[0]>40 && pixel[1]>90 && pixel[2]>140);
+            ++preserved;
+        }
+        if (pixel[0]>140 && pixel[1]>100 && pixel[2]<90) ++selected;
+        if (pixel[0]>180 && pixel[1]>180 && pixel[2]>180) ++plain;
+    }
+    BYTE *corner=(BYTE *)map.pData+((t.Height-renderer.textHeight)/2+4)*map.RowPitch+((t.Width-renderer.textWidth)/2+4)*4;
+    REQUIRE(corner[2]>0 && corner[2]<30);
+    context->Unmap(copy.p,0);
+    REQUIRE(preserved>100000 && selected>100 && plain>100);
+    DWORD other[7]={0x200};
+    REQUIRE(!qualityInput(image+1,0,other) && qualityOwner==image);
+    REQUIRE(qualityInput(image,1,other) && qualityOwner==image);
+    for (int i=0;i<3;++i) {
+        Option &choice=options[i];
+        choice.select(-1);
+        REQUIRE(choice.index==choice.initial);
+        for (int j=0;j<25;++j) REQUIRE(input(0,4));
+        REQUIRE(choice.index==0);
+        for (int j=0;j<25;++j) REQUIRE(input(0,8));
+        REQUIRE(choice.index==choice.count-1 && !saveError);
+        REQUIRE((int)GetPrivateProfileIntW(L"Quality",choice.key,0,qualityPath)==choice.value());
+        REQUIRE(input(0,2));
+    }
+    REQUIRE(row==0 && cameraFov>1.186f && cameraFov<1.187f && cameraScale==3.f);
+    REQUIRE(input(0x200,0) && !qualityOwner);
+    REQUIRE(!input(0,0));
+    active=0;
+    for (int fps:rates) {
+        options[0].select(fps);
+        REQUIRE(SUCCEEDED(presentTitle(chain.p,0,0)));
+        REQUIRE((*reinterpret_cast<void ***>(chain.p))[8]==present);
+    }
+    limiter_stop();
     renderer.reset();
     DestroyWindow(window);
     return 0;

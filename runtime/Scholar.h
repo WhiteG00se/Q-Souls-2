@@ -28,11 +28,51 @@ static void onPrologue(void *state) { hideTitle(); enterPrologue(state); }
 static void onGame(void *state) { hideTitle(); enterGame(state); }
 static void onLeave(void *state) { hideTitle(); leaveTitle(state); }
 
+typedef void (*ListUpdate)(void *, float, BYTE, const DWORD *);
+static ListUpdate updateList;
+static void (*confirmList)(BYTE *, unsigned);
+static EnterState leaveList;
+extern void openQuality(void *group);
+extern void closeQuality(void *group);
+extern BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons);
+extern DWORD initializeQuality(const wchar_t *root, BYTE *image);
+
+// Scholar's shared list stores the original label pointer in each row.
+// Match our own pointer so hidden rows and other lists need no fixed index.
+static void onListConfirm(BYTE *group, unsigned index)
+{
+    BYTE *list = *(BYTE **)(group + 0xf8);
+    if (list && !group[0x158] && index < *(size_t *)(list + 0x830) && index < 256) {
+        uintptr_t rows = ((uintptr_t)(list + 0x28) + 7) & ~(uintptr_t)7;
+        BYTE *item = ((BYTE **)rows)[index];
+        if (item && *(const wchar_t **)(item + 0x10) == qualityLabel) {
+            openQuality(group);
+            return;
+        }
+    }
+    confirmList(group, index);
+}
+
+static void onListUpdate(void *group, float dt, BYTE inactive, const DWORD *buttons)
+{
+    static const DWORD neutral[7] = {0};
+    updateList(group, dt, inactive, qualityInput(group, inactive, buttons) ? neutral : buttons);
+}
+
+static void onListLeave(void *group)
+{
+    closeQuality(group);
+    leaveList(group);
+}
+
 static const struct {
     DWORD slot, target;
     void **original;
     void *handler;
 } scholarHooks[] = {
+    {0x10ae170, 0x1d990, (void **)&updateList, onListUpdate},
+    {0x10ae200, 0x1d060, (void **)&leaveList, onListLeave},
+    {0x10ae260, 0x1c320, (void **)&confirmList, onListConfirm},
     {0x10bd960, 0xfd980, NULL, skipLogo},
     {0x10bda00, 0xfda10, (void **)&enterMain, onMain},
     {0x10bda70, 0xfde90, (void **)&enterTopMenu, onTopMenu},
@@ -49,7 +89,9 @@ static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
         if (*(uintptr_t *)(image + scholarHooks[i].slot) != base + scholarHooks[i].target) return FALSE;
-    return !memcmp(image + 0xfd9fb, "\xc7\x43\x20\x04\x00\x00\x00", 7) &&
+    return !memcmp(image + 0x49cafb, "\xf3\x0f\x10\xbb\x24\x07\x00\x00\xf3\x0f\x5e\xf8", 12) &&
+           !memcmp(image + 0x49b17f, "\xf3\x0f\x10\x8f\x90\x00\x00\x00", 8) &&
+           !memcmp(image + 0xfd9fb, "\xc7\x43\x20\x04\x00\x00\x00", 7) &&
            !memcmp(image + 0xf31245, "\x48\x8b\x0f\x45\x33\xc0\x8b\xd6\x48\x8b\x01\xff\x50\x40\x3d\x01\x00\x7a\x08", 19);
 }
 
@@ -87,6 +129,8 @@ static DWORD initializeScholar(const wchar_t *root)
     if (!update || !*update || !bindMusic()) return ERROR_PROC_NOT_FOUND;
     if (!readTheme(root)) return ERROR_INVALID_DATA;
     DWORD error = initializeTitleOverlay(root, &topMenuVisible);
+    if (error) return error;
+    error = initializeQuality(root, image);
     if (error) return error;
     if (!installPresentation(image)) return ERROR_WRITE_FAULT;
     eventUpdate = *update;

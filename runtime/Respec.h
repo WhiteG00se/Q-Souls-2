@@ -259,6 +259,8 @@ static const wchar_t *levelTitle(unsigned language)
     return titles[language < ARRAYSIZE(titles) ? language : 1];
 }
 
+static const wchar_t qualityLabel[] = L"Q Souls";
+
 static void *addLevel(void *menu, const wchar_t *label, BonfireAction **original)
 {
     typedef void *(*Append)(void *, const wchar_t *, BonfireAction **);
@@ -273,6 +275,9 @@ static void *addLevel(void *menu, const wchar_t *label, BonfireAction **original
             append(menu, title, &action); // consumes the reference
         }
     }
+    // The list confirmation handler opens our panel without starting a submenu job.
+    BonfireAction *none = NULL;
+    append(menu, qualityLabel, &none);
     return append(menu, label, original);
 }
 #undef NATIVE

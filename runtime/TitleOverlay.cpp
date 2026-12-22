@@ -59,10 +59,10 @@ DWORD readVersion(const wchar_t *root)
 }
 
 struct Layout { UINT font; float right, top; };
-Layout layout(UINT width, UINT height)
+Layout layout(UINT width, UINT height, bool mode = false)
 {
     float scale = std::min(width / 1920.f, height / 1080.f);
-    return {std::max(9u, (UINT)(32 * scale + 0.5f)), width * 0.903f, height * 0.153f};
+    return {std::max(8u, (UINT)((mode ? 26.f : 32.f) * scale + 0.5f)), width * 0.903f, height * 0.153f};
 }
 // Save only the pipeline state this renderer changes. Context-state swapping
 // exposes a different emulated device to overlay hooks (RTSS detects D3D10).
@@ -132,7 +132,12 @@ struct PipelineState {
     }
 };
 
+}
+#include "Quality.h"
+namespace {
 struct Renderer {
+    unsigned drawnRevision=0;
+    bool drawnMode=false;
     Com<ID3D11Device> device;
     Com<ID3D11DeviceContext> context;
     Com<ID3D11VertexShader> vs;
@@ -197,19 +202,23 @@ struct Renderer {
         return current->CreateRasterizerState(&r, &raster.p);
     }
 
-    HRESULT makeText(UINT height)
+    HRESULT makeText(UINT height, bool mode)
     {
         HDC dc = CreateCompatibleDC(nullptr);
         if (!dc) return E_FAIL;
-        HFONT font = CreateFontW(-(int)height, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        HFONT font = CreateFontW(-(int)height, 0, 0, 0, mode ? FW_NORMAL : FW_BOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-            DEFAULT_PITCH | FF_ROMAN, L"Georgia");
+            DEFAULT_PITCH | FF_ROMAN, mode ? L"Times New Roman" : L"Georgia");
         if (!font) { DeleteDC(dc); return E_FAIL; }
         HGDIOBJ oldFont = SelectObject(dc, font);
         SIZE size = {};
         BOOL measured = GetTextExtentPoint32A(dc, label, (int)strlen(label), &size);
         UINT width = measured ? (UINT)size.cx + 4 : 0;
         UINT rows = measured ? (UINT)size.cy + 2 : 0;
+        if (mode) {
+            width=height*27;
+            rows=height*22;
+        }
         BITMAPINFO info = {};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         info.bmiHeader.biWidth = (LONG)width; info.bmiHeader.biHeight = -(LONG)rows;
@@ -221,13 +230,16 @@ struct Renderer {
             HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
             memset(pixels, 0, (size_t)width * rows * 4);
             SetTextColor(dc, RGB(255,255,255)); SetBkMode(dc, TRANSPARENT);
-            BOOL drawn = TextOutA(dc, 2, 0, label, (int)strlen(label));
+            BOOL drawn = mode ? drawQuality(dc,width,height,font) :
+                TextOutA(dc, 2, 0, label, (int)strlen(label));
             GdiFlush();
             BYTE *bytes = (BYTE *)pixels;
             for (size_t i = 0; i < (size_t)width * rows; ++i) {
-                BYTE coverage = bytes[i*4];
-                bytes[i*4]=255; bytes[i*4+1]=191; bytes[i*4+2]=92;
-                bytes[i*4+3]=coverage;
+                BYTE shade = bytes[i*4], green = bytes[i*4+1], red = bytes[i*4+2];
+                bytes[i*4]   = mode ? (BYTE)(red * 0.8f) : 255;
+                bytes[i*4+1] = mode ? (BYTE)(green * 0.8f) : 191;
+                bytes[i*4+2] = mode ? (BYTE)(shade * 0.8f) : 92;
+                bytes[i*4+3] = mode ? 240 : shade;
             }
             D3D11_TEXTURE2D_DESC desc = {};
             desc.Width = width; desc.Height = rows; desc.MipLevels = desc.ArraySize = 1;
@@ -247,7 +259,7 @@ struct Renderer {
         return hr;
     }
 
-    HRESULT draw(IDXGISwapChain *chain)
+    HRESULT draw(IDXGISwapChain *chain, bool mode=false)
     {
         Com<ID3D11Device> current;
         HRESULT hr = chain->GetDevice(__uuidof(ID3D11Device), (void **)&current.p);
@@ -263,10 +275,12 @@ struct Renderer {
         D3D11_TEXTURE2D_DESC desc;
         buffer->GetDesc(&desc);
         if (!desc.Width || !desc.Height) return S_FALSE;
-        Layout place = layout(desc.Width, desc.Height);
-        if (place.font != fontHeight || !text.p) {
-            hr = makeText(place.font);
+        Layout place = layout(desc.Width, desc.Height, mode);
+        if (place.font != fontHeight || !text.p || mode!=drawnMode || (mode && drawnRevision!=revision)) {
+            hr = makeText(place.font,mode);
             if (FAILED(hr)) return hr;
+            drawnMode=mode;
+            drawnRevision=revision;
         }
         Com<ID3D11RenderTargetView> target;
         hr = current->CreateRenderTargetView(buffer.p, nullptr, &target.p);
@@ -276,8 +290,8 @@ struct Renderer {
         context->OMSetRenderTargets(1, &target.p, nullptr);
         context->OMSetBlendState(blend.p, nullptr, ~0u);
         context->RSSetState(raster.p);
-        D3D11_VIEWPORT viewport = {place.right - (float)textWidth,
-                                  place.top,
+        D3D11_VIEWPORT viewport = {mode ? (desc.Width - (float)textWidth) * 0.5f : place.right - (float)textWidth,
+                                  mode ? (desc.Height - (float)textHeight) * 0.5f : place.top,
                                   (float)textWidth, (float)textHeight, 0, 1};
         context->RSSetViewports(1, &viewport);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -297,10 +311,19 @@ struct Renderer {
 
 extern "C" HRESULT presentTitle(IDXGISwapChain *chain, UINT interval, UINT flags)
 {
-    if (!(flags & DXGI_PRESENT_TEST) && InterlockedCompareExchange(titleVisible, 0, 0)) {
+    if (!(flags & DXGI_PRESENT_TEST)) {
         Lock guard(&renderLock);
-        renderer.draw(chain);
+        static int cap=0;
+        if (cap!=options[0].value()) {
+            cap=options[0].value();
+            limiter_start(cap);
+        }
+        if (InterlockedCompareExchange(titleVisible,0,0)) renderer.draw(chain);
+        else if (qualityOwner && FAILED(renderer.draw(chain,true))) qualityOwner=nullptr;
+        if (cap>60) interval=0;
     }
+    // Leave the DXGI vtable intact for Steam, RTSS and other overlays.
+    if (!(flags & DXGI_PRESENT_TEST)) limiter_wait_present();
     return chain->Present(interval, flags);
 }
 

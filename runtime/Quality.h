@@ -1,0 +1,162 @@
+#pragma once
+#include "../third_party/ds2-fps-unlock/src/inline_hook.h"
+#include "../third_party/ds2-fps-unlock/src/limiter.h"
+#include "../third_party/ds2-fps-unlock/src/patches.h"
+
+namespace {
+constexpr int rates[] = {30,60,120};
+constexpr int angles[] = {40,44,48,52,56,60,64,68};
+constexpr int distances[] = {50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,225,250,275,300};
+struct Option {
+    const wchar_t *key;
+    const int *values;
+    int count, initial, index;
+    int value() const { return values[index]; }
+    void select(int n) {
+        index = initial;
+        for (int i=0; i<count; ++i) if (values[i]==n) index=i;
+    }
+};
+Option options[] = {
+    {L"FPS",rates,ARRAYSIZE(rates),1,1},
+    {L"FOV",angles,ARRAYSIZE(angles),2,2},
+    {L"Camera Distance",distances,ARRAYSIZE(distances),5,5}
+};
+wchar_t qualityPath[MAX_PATH];
+InlineHook distanceHook, fovHook;
+extern "C" {
+    volatile float cameraFov, cameraScale;
+    void *afterDistance, *afterFov;
+}
+int row=0;
+void *qualityOwner=nullptr;
+bool saveError=false;
+unsigned revision=1;
+
+// ExFollowCameraOperator loads its follow distance into xmm7 before
+// normalizing the offset into [rbx+0x680] and raycasting walls.
+__attribute__((naked)) void scaleDistance()
+{
+    __asm__("movss 0x724(%rbx), %xmm7\n"
+            "mulss cameraScale(%rip), %xmm7\n"
+            "jmp *afterDistance(%rip)");
+}
+
+// Supply the vertical angle both to the projection and to the parent
+// operator, which copies the follow camera's lens after this update.
+__attribute__((naked)) void setFov()
+{
+    __asm__("movss cameraFov(%rip), %xmm1\n"
+            "movss %xmm1, 0x90(%rdi)\n"
+            "jmp *afterFov(%rip)");
+}
+
+void applyCamera()
+{
+    cameraFov=options[1].value()*0.01745329252f;
+    cameraScale=options[2].value()/100.f;
+}
+
+void adjust(int delta)
+{
+    Option &choice=options[row];
+    int next=choice.index+delta;
+    if (next<0 || next>=choice.count) return;
+    choice.index=next;
+    applyCamera();
+    wchar_t value[16];
+    swprintf(value,ARRAYSIZE(value),L"%d",choice.value());
+    saveError=!WritePrivateProfileStringW(L"Quality",choice.key,value,qualityPath);
+    ++revision;
+}
+
+BOOL drawQuality(HDC dc, int width, int height, HFONT font)
+{
+    HFONT heading=CreateFontW(-(int)(height*3/2),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
+        DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,
+        DEFAULT_PITCH|FF_ROMAN,L"Times New Roman");
+    if (heading) SelectObject(dc,heading);
+    SetTextColor(dc,RGB(214,177,106));
+    RECT titleBox={height,height,width-height,height*3};
+    BOOL drawn=DrawTextW(dc,L"Q Souls",-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
+    SelectObject(dc,font);
+    if (heading) DeleteObject(heading);
+    HPEN rule=CreatePen(PS_SOLID,1,RGB(160,125,65));
+    if (rule) {
+        HGDIOBJ previousPen=SelectObject(dc,rule);
+        MoveToEx(dc,height*3,height*3,nullptr);
+        LineTo(dc,width-height*3,height*3);
+        SelectObject(dc,previousPen);
+        DeleteObject(rule);
+    }
+    int top=height*5;
+    for (int i=0;i<3;++i) {
+        auto &choice=options[i];
+        SetTextColor(dc,row==i ? RGB(214,177,106) : RGB(255,255,255));
+        wchar_t value[64];
+        swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),i==1?L"\xb0":i==2?L"%":L"",
+                 choice.index==choice.initial?L" (default)":L"");
+        RECT labelBox={height*3,top,width*3/5,top+height*2};
+        RECT valueBox={width*3/5,top,width-height*3,top+height*2};
+        const wchar_t *name=i==1 ? L"FOV (Y axis)" : choice.key;
+        drawn=DrawTextW(dc,name,-1,&labelBox,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
+        drawn=DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
+        top+=height*3;
+    }
+    if (saveError) {
+        SetTextColor(dc,RGB(255,255,255));
+        RECT statusBox={height*3,top,width-height*3,height*21};
+        drawn=DrawTextW(dc,L"Could not save settings",-1,&statusBox,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0 && drawn;
+    }
+    return drawn;
+}
+
+}
+
+extern "C" void openQuality(void *group)
+{
+    Lock guard(&renderLock);
+    qualityOwner=group;
+    row=0;
+    ++revision;
+}
+
+extern "C" void closeQuality(void *group)
+{
+    Lock guard(&renderLock);
+    if (group==qualityOwner) qualityOwner=nullptr;
+}
+
+extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
+{
+    Lock guard(&renderLock);
+    if (qualityOwner!=group) return FALSE;
+    if (inactive) return TRUE;
+    DWORD directions=buttons[0]|buttons[1];
+    if (buttons[0] & 0x200) qualityOwner=nullptr;
+    else if (directions & 3) {
+        row=(row+((directions & 1)?2:1))%3;
+        ++revision;
+    } else if (directions & 12) adjust((directions & 4)?-1:1);
+    return TRUE;
+}
+
+extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
+{
+    if (swprintf(qualityPath,MAX_PATH,L"%ls\\.local\\quality.ini",root)<0) return ERROR_BUFFER_OVERFLOW;
+    for (auto &choice:options)
+        choice.select(GetPrivateProfileIntW(L"Quality",choice.key,choice.values[choice.initial],qualityPath));
+    applyCamera();
+    Settings settings;
+    settings.fix_aspect=false;
+    settings.fps_limit=options[0].value();
+    settings.fps_limit_early=false;
+    limiter_set_early(false);
+    afterDistance=image+0x49cb03;
+    afterFov=image+0x49b187;
+    if (!patches_apply(settings) ||
+        !distanceHook.install(image+0x49cafb,reinterpret_cast<void *>(scaleDistance),8) ||
+        !fovHook.install(image+0x49b17f,reinterpret_cast<void *>(setFov),8))
+        return ERROR_REVISION_MISMATCH;
+    return ERROR_SUCCESS;
+}

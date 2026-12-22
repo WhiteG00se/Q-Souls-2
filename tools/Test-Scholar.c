@@ -3,6 +3,33 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 void initializeControllerHelper(const wchar_t *root) { (void)root; }
 
+static unsigned forwarded;
+static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
+
+static int testQualityRow(void)
+{
+    _Alignas(8) BYTE group[0x168]={0}, list[0x838]={0}, item[0x18]={0};
+    *(BYTE **)(group+0xf8)=list;
+    *(size_t *)(list+0x830)=3;
+    ((BYTE **)(list+0x28))[2]=item;
+    *(const wchar_t **)(item+0x10)=qualityLabel;
+    confirmList=testConfirm;
+    DWORD back[7]={0x200};
+    group[0x158]=1;
+    onListConfirm(group,2);
+    CHECK(forwarded==3 && !qualityInput(group,0,back));
+    group[0x158]=0;
+    onListConfirm(group,1);
+    CHECK(forwarded==2);
+    onListConfirm(group,2);
+    CHECK(forwarded==2 && qualityInput(group,0,back));
+    CHECK(!qualityInput(group,0,back));
+    onListConfirm(group,2);
+    closeQuality(group);
+    CHECK(!qualityInput(group,0,back));
+    return 0;
+}
+
 static int testLevelScreen(BYTE *image, uintptr_t base)
 {
     const wchar_t *languages[] = {L"Japanese", L"English", L"French", L"Germany",
@@ -229,7 +256,7 @@ static int pauseTheme(void *channel, BOOL paused) { (void)channel; return paused
 
 int wmain(int argc, wchar_t **argv)
 {
-    CHECK(argc == 3);
+    CHECK(argc == 4);
     HANDLE exe = CreateFileW(argv[1], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     CHECK(exe != INVALID_HANDLE_VALUE);
     HANDLE map = CreateFileMappingW(exe, NULL, PAGE_READONLY | SEC_IMAGE_NO_EXECUTE, 0, 0, NULL);
@@ -250,8 +277,16 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testLevelScreen(image, base));
     CHECK(findImportInImage(image,"fmod_event64.dll","?update@EventSystem@FMOD@@QEAA?AW4FMOD_RESULT@@XZ"));
     CHECK(!scholarLayout(image, size, base+1));
-    extern int testOverlay(const wchar_t *);
-    CHECK(!testOverlay(argv[2]));
+    extern int testOverlay(const wchar_t *, BYTE *, const wchar_t *);
+    void **factory=findImportInImage(image,"dxgi.dll","CreateDXGIFactory");
+    void **device=findImportInImage(image,"d3d11.dll","D3D11CreateDevice");
+    CHECK(factory && device);
+    void *oldFactory=*factory, *oldDevice=*device;
+    int failure=testOverlay(argv[2],image,argv[3]);
+    if (failure) fprintf(stderr,"Overlay test failed at line %d\n",failure);
+    CHECK(!failure);
+    CHECK(!testQualityRow());
+    CHECK(*factory==oldFactory && *device==oldDevice);
     CHECK(installPresentation(image));
     CHECK(!levelLayout(image));
     for (size_t i=0; i<ARRAYSIZE(levelCalls); ++i) {
@@ -301,6 +336,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, title audio and state transitions.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

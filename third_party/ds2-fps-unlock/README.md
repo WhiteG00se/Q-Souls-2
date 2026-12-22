@@ -1,0 +1,1 @@
+Scholar runtime sources from [DS2 FPS Unlock](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar/tree/3f3589184cb2a6840cde595246a5e3ad660cbeb7). Q Souls supplies settings and starts the hooks directly. The upstream DXGI hooks are omitted to preserve overlay compatibility.
