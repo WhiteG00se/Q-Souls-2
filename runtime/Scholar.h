@@ -3,6 +3,7 @@
 #include "StartingClasses.h"
 #include "TitleMusic.h"
 #include "Respec.h"
+#include "EldenRingInput.h"
 #include "FallDamage.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
@@ -87,6 +88,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image)) return FALSE;
+    if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
@@ -114,7 +116,10 @@ static BOOL installPresentation(BYTE *image)
     DWORD old;
     // Even a partial installation can reference this page. Keep it until
     // process exit, including when the launcher aborts initialization.
-    if (!installLevels(image, (BYTE *)slot + 16) ||
+    scholarBase = image;
+    BYTE *stubs = (BYTE *)slot + 16;
+    if (!installCalls(image, stubs, levelCalls, ARRAYSIZE(levelCalls)) ||
+        !installEldenRing(image, stubs + 16*ARRAYSIZE(levelCalls)) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));
     site[0] = 0xff; site[1] = 0x15;

@@ -2,6 +2,7 @@
 #include "../runtime/RuntimeStartup.c"
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 void initializeControllerHelper(const wchar_t *root) { (void)root; }
+#include "Test-EldenRing.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
@@ -57,6 +58,19 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
     int displacement;
     memcpy(&displacement, image + 0xd5b74, 4);
     CHECK(image[0xd5b73] == 0xe8 && 0xd5b78 + displacement == 0x20890);
+    return 0;
+}
+
+static int testInstalledCalls(BYTE *image, const CallPatch *calls, size_t count)
+{
+    for (size_t i=0; i<count; ++i) {
+        BYTE *site = image + calls[i].site;
+        int offset;
+        memcpy(&offset, site+1, 4);
+        BYTE *stub = site+5+offset;
+        CHECK(!memcmp(stub,"\xff\x25\0\0\0\0",6));
+        CHECK(!memcmp(stub+6,&calls[i].handler,8));
+    }
     return 0;
 }
 
@@ -368,6 +382,12 @@ int wmain(int argc, wchar_t **argv)
     for (WORD i=0; i<nt->FileHeader.NumberOfSections; ++i,++section)
         memcpy(image+section->VirtualAddress, view+section->VirtualAddress, section->Misc.VirtualSize);
     UnmapViewOfFile(view); CloseHandle(map); CloseHandle(exe);
+    image[0x508e97] ^= 1; // Another mod's prompt hook matters only while the toggle is on.
+    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"0");
+    CHECK(scholarLayout(image, size, base));
+    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
+    CHECK(!scholarLayout(image, size, base));
+    image[0x508e97] ^= 1;
     CHECK(scholarLayout(image, size, base));
     CHECK(!testLevelScreen(image, base));
     CHECK(findImportInImage(image,"fmod_event64.dll","?update@EventSystem@FMOD@@QEAA?AW4FMOD_RESULT@@XZ"));
@@ -383,16 +403,15 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testQualityRow());
     CHECK(*factory==oldFactory && *device==oldDevice);
     CHECK(!testFallDamage(image));
+    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"0");
+    CHECK(installEldenRing(image, NULL) && eldenRingLayout(image) && !hookEldenRingPad());
+    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
+    CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     CHECK(installPresentation(image));
-    CHECK(!levelLayout(image));
-    for (size_t i=0; i<ARRAYSIZE(levelCalls); ++i) {
-        BYTE *site = image + levelCalls[i].site;
-        int offset;
-        memcpy(&offset, site+1, 4);
-        BYTE *stub = site+5+offset;
-        CHECK(!memcmp(stub,"\xff\x25\0\0\0\0",6));
-        CHECK(!memcmp(stub+6,&levelCalls[i].handler,8));
-    }
+    CHECK(!levelLayout(image) && !eldenRingLayout(image));
+    CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
+    CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
+    CHECK(!testEldenRingPad() && !testEldenRing(image));
     CHECK(!testLevelCursor() && !testLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
     CHECK(image[0xf3124d]==0xff && image[0xf3124e]==0x15);
@@ -433,6 +452,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

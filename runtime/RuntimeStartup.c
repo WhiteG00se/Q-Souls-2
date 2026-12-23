@@ -6,6 +6,7 @@
 
 static HMODULE self;
 
+// name can also be an ordinal, as in GetProcAddress.
 static void **findImportInImage(BYTE *base, const char *library, const char *name)
 {
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
@@ -19,7 +20,10 @@ static void **findImportInImage(BYTE *base, const char *library, const char *nam
         IMAGE_THUNK_DATA64 *names = (IMAGE_THUNK_DATA64 *)(base + desc->OriginalFirstThunk);
         IMAGE_THUNK_DATA64 *slots = (IMAGE_THUNK_DATA64 *)(base + desc->FirstThunk);
         for (; names->u1.AddressOfData; ++names, ++slots) {
-            if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) continue;
+            if (IS_INTRESOURCE(name) || IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) {
+                if (names->u1.Ordinal == (IMAGE_ORDINAL_FLAG64 | (uintptr_t)name)) return (void **)&slots->u1.Function;
+                continue;
+            }
             IMAGE_IMPORT_BY_NAME *entry = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
             if (strcmp((char *)entry->Name, name) == 0) return (void **)&slots->u1.Function;
         }
@@ -96,7 +100,7 @@ __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
     DWORD scholarError = initializeScholar(root);
     if (scholarError) return scholarError;
     initializeControllerHelper(root);
-    return ERROR_SUCCESS;
+    return hookEldenRingPad();
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)

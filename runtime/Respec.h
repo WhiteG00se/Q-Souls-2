@@ -282,7 +282,8 @@ static void *addLevel(void *menu, const wchar_t *label, BonfireAction **original
 }
 #undef NATIVE
 
-static const struct { DWORD site, target; void *handler; } levelCalls[] = {
+typedef struct { DWORD site, target; void *handler; } CallPatch;
+static const CallPatch levelCalls[] = {
     {0xca0d4, 0x105b00, afterLevelConfirm}, {0xc81bf, 0xc8020, destroyLevel},
     {0xce3de, 0x1093b0, levelInput},
     {0xcd105, 0x1fb960, previewOffset}, {0xcd2ab, 0x1fb940, previewPrice},
@@ -296,32 +297,38 @@ static const struct { DWORD site, target; void *handler; } levelCalls[] = {
     {0xc9ff4, 0x1fbd70, validLevel}, {0x38b1d1, 0x1fbd70, validLevel}
 };
 
+static BOOL matchCalls(BYTE *image, const CallPatch *calls, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        DWORD site = calls[i].site, displacement;
+        memcpy(&displacement, image + site + 1, 4);
+        if (image[site] != 0xe8 || site + 5 + displacement != calls[i].target) return FALSE;
+    }
+    return TRUE;
+}
+
 static BOOL levelLayout(BYTE *image)
 {
-    for (size_t i = 0; i < ARRAYSIZE(levelCalls); ++i) {
-        DWORD site = levelCalls[i].site, displacement;
-        memcpy(&displacement, image + site + 1, 4);
-        if (image[site] != 0xe8 || site + 5 + displacement != levelCalls[i].target) return FALSE;
-    }
-    return !memcmp(image + 0xc654a, "\x48\x8d\x97\x58\x01\x00\x00", 7) &&
+    return matchCalls(image, levelCalls, ARRAYSIZE(levelCalls)) &&
+           !memcmp(image + 0xc654a, "\x48\x8d\x97\x58\x01\x00\x00", 7) &&
            !memcmp(image + 0xcd338, "\xe8\x63\xd5\xff\xff", 5) &&
            !memcmp(image + 0xcd146, "\x81\xc3\x98\x00\x00\x00", 6);
 }
 
 // Place jump stubs within rel32 range in the existing Present dispatch page.
-static BOOL installLevels(BYTE *image, BYTE *stubs)
+static BOOL installCalls(BYTE *image, BYTE *stubs, const CallPatch *calls, size_t count)
 {
-    scholarBase = image;
-    for (size_t i = 0; i < ARRAYSIZE(levelCalls); ++i) {
+    DWORD old;
+    if (!VirtualProtect(stubs, 16*count, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
+    for (size_t i = 0; i < count; ++i) {
         BYTE *stub = stubs + 16*i;
         memcpy(stub, "\xff\x25\0\0\0\0", 6);
-        memcpy(stub + 6, &levelCalls[i].handler, 8);
+        memcpy(stub + 6, &calls[i].handler, 8);
     }
-    DWORD old;
-    if (!VirtualProtect(stubs, 16*ARRAYSIZE(levelCalls), PAGE_EXECUTE_READ, &old)) return FALSE;
-    FlushInstructionCache(GetCurrentProcess(), stubs, 16*ARRAYSIZE(levelCalls));
-    for (size_t i = 0; i < ARRAYSIZE(levelCalls); ++i) {
-        BYTE *operand = image + levelCalls[i].site + 1;
+    if (!VirtualProtect(stubs, 16*count, PAGE_EXECUTE_READ, &old)) return FALSE;
+    FlushInstructionCache(GetCurrentProcess(), stubs, 16*count);
+    for (size_t i = 0; i < count; ++i) {
+        BYTE *operand = image + calls[i].site + 1;
         DWORD disp = (DWORD)((uintptr_t)(stubs + 16*i) - (uintptr_t)(operand + 4));
         if (!VirtualProtect(operand, 4, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
         memcpy(operand, &disp, 4);
