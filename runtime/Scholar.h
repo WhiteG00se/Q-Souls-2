@@ -6,6 +6,7 @@
 #include "EldenRingInput.h"
 #include "FallDamage.h"
 #include "Hollowing.h"
+#include "RiposteSpells.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -88,7 +89,7 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !hollowingLayout(image)) return FALSE;
+    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !hollowingLayout(image) || !riposteLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
@@ -119,9 +120,11 @@ static BOOL installPresentation(BYTE *image)
     // process exit, including when the launcher aborts initialization.
     scholarBase = image;
     BYTE *levelStubs = (BYTE *)slot + 16;
-    BYTE *eldenRingStubs = levelStubs + 16*ARRAYSIZE(levelCalls);
+    BYTE *riposteStubs = levelStubs + 16*ARRAYSIZE(levelCalls);
+    BYTE *eldenRingStubs = riposteStubs + 16*ARRAYSIZE(riposteCalls);
     BYTE *bindingStub = eldenRingStubs + 16*ARRAYSIZE(eldenRingCalls);
     if (!installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
+        !installCalls(image, riposteStubs, riposteCalls, ARRAYSIZE(riposteCalls)) ||
         !installEldenRing(image, eldenRingStubs) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));

@@ -3,6 +3,7 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-EldenRing.h"
+#include "Test-RiposteSpells.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
@@ -449,9 +450,10 @@ int wmain(int argc, wchar_t **argv)
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     CHECK(installPresentation(image));
     CHECK(!testBindingRing(image));
-    CHECK(!levelLayout(image) && !eldenRingLayout(image));
+    CHECK(!levelLayout(image) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
+    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
     CHECK(!testLevelCursor() && !testLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
@@ -493,6 +495,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, riposte spells, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

@@ -19,6 +19,7 @@
 - All starting classes: SL 1 with every stat at 6
 - Level Up & Respec at every bonfire in the level up screen, down to 5 per stat
 - Heal, Med Heal, Great Heal and Great Heal Excerpt heal allies within 40 m for the same amount; Soothing & Bountiful Sunlight reach 60 m
+- Ripostes and guard-break criticals (not backstabs) restore 1 use of every attuned spell, or 2 if the same spell is attuned more than once
 - Reworked blocking (physical block, stability from +0 to max upgrade):
   - 70%, 40–44: Staves, chimes, pyromancy flames
   - 85%, 50–55: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
