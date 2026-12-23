@@ -1,7 +1,7 @@
 #Requires -PSEdition Desktop
 param([string]$Compiler = 'D:\AI\Tools\LLVM-MinGW\llvm-mingw-20260908-ucrt-x86_64\bin\clang.exe')
 $ErrorActionPreference = 'Stop'
-$temporary = 'D:\AI\Temp\Q-Souls-2\scholar-tests'
+$temporary = "D:\AI\Temp\Q-Souls-2\$(Split-Path -Leaf (Split-Path -Parent $PSScriptRoot))\scholar-tests"
 New-Item -ItemType Directory -Path $temporary -Force | Out-Null
 $test = Join-Path $temporary 'Test-Scholar.exe'
 $object = Join-Path $temporary 'Test-Scholar.o'

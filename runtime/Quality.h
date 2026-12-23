@@ -2,6 +2,7 @@
 #include "../third_party/ds2-fps-unlock/src/inline_hook.h"
 #include "../third_party/ds2-fps-unlock/src/limiter.h"
 #include "../third_party/ds2-fps-unlock/src/patches.h"
+#include "NewGameCycle.h"
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -25,6 +26,8 @@ Option options[] = {
     {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0}
 };
 constexpr int optionCount = ARRAYSIZE(options);
+// The New Game cycle belongs to the character, so its row follows the saved options.
+constexpr int cycleRow = optionCount, rowCount = optionCount+1;
 wchar_t qualityPath[MAX_PATH];
 InlineHook distanceHook, fovHook, enemyDamageHook;
 void *textFieldVtable;
@@ -97,6 +100,11 @@ void applySettings()
 
 void adjust(int delta)
 {
+    if (row==cycleRow) {
+        moveCycle(delta);
+        ++revision;
+        return;
+    }
     Option &choice=options[row];
     int next=choice.index+delta;
     if (next<0 || next>=choice.count) return;
@@ -106,6 +114,16 @@ void adjust(int delta)
     swprintf(value,ARRAYSIZE(value),L"%d",choice.value());
     saveError=!WritePrivateProfileStringW(L"Quality",choice.key,value,qualityPath);
     ++revision;
+}
+
+BOOL drawRow(HDC dc, int width, int height, int index, const wchar_t *name, const wchar_t *value)
+{
+    int top=height*(5+3*index);
+    SetTextColor(dc,row==index ? RGB(214,177,106) : RGB(255,255,255));
+    RECT labelBox={height*3,top,width/2,top+height*2};
+    RECT valueBox={width/2,top,width-height*3,top+height*2};
+    return DrawTextW(dc,name,-1,&labelBox,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX) &&
+           DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
 }
 
 BOOL drawQuality(HDC dc, int width, int height, HFONT font)
@@ -127,25 +145,24 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         SelectObject(dc,previousPen);
         DeleteObject(rule);
     }
-    int top=height*5;
+    wchar_t value[64];
     for (int i=0;i<optionCount;++i) {
         auto &choice=options[i];
-        SetTextColor(dc,row==i ? RGB(214,177,106) : RGB(255,255,255));
-        wchar_t value[64];
         const wchar_t *unit = i==1 ? L"\xb0" : i==2 ? L"%" : i==3 ? L"p" : L"";
         swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,
                  choice.index==choice.initial?L" (default)":L"");
-        RECT labelBox={height*3,top,width/2,top+height*2};
-        RECT valueBox={width/2,top,width-height*3,top+height*2};
         const wchar_t *name = i==1 ? L"FOV (Y axis)" : i==3 ? L"Damage number size" : choice.key;
-        drawn=DrawTextW(dc,name,-1,&labelBox,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
-        drawn=DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
-        top+=height*3;
+        drawn=drawRow(dc,width,height,i,name,value) && drawn;
     }
-    if (saveError) {
+    if (shownCycle>1) swprintf(value,ARRAYSIZE(value),L"< NG+%d >",shownCycle-1);
+    else wcscpy(value,shownCycle ? L"< NG >" : L"< - >");
+    drawn=drawRow(dc,width,height,cycleRow,L"New Game",value) && drawn;
+    const wchar_t *status = saveError ? L"Could not save settings" :
+        row==cycleRow ? L"Reload the area to fully apply." : nullptr;
+    if (status) {
         SetTextColor(dc,RGB(255,255,255));
-        RECT statusBox={height*3,top,width-height*3,height*21};
-        drawn=DrawTextW(dc,L"Could not save settings",-1,&statusBox,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0 && drawn;
+        RECT statusBox={height*3,height*(6+3*rowCount),width-height*3,height*24};
+        drawn=DrawTextW(dc,status,-1,&statusBox,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0 && drawn;
     }
     return drawn;
 }
@@ -157,6 +174,7 @@ extern "C" void openQuality(void *group)
     Lock guard(&renderLock);
     qualityOwner=group;
     row=0;
+    shownCycle=readCycle(cycleCounter());
     ++revision;
 }
 
@@ -174,7 +192,7 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     DWORD directions=buttons[0]|buttons[1];
     if (buttons[0] & 0x200) qualityOwner=nullptr;
     else if (directions & 3) {
-        row=(row+((directions & 1)?optionCount-1:1))%optionCount;
+        row=(row+((directions & 1)?rowCount-1:1))%rowCount;
         ++revision;
     } else if (directions & 12) adjust((directions & 4)?-1:1);
     return TRUE;
@@ -195,7 +213,7 @@ extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
     afterFov=image+0x49b187;
     afterEnemyDamage=image+0x66c38;
     textFieldVtable=image+0x11de698;
-    if (!patches_apply(settings) ||
+    if (!resolveCycle(image) || !patches_apply(settings) ||
         !distanceHook.install(image+0x49cafb,reinterpret_cast<void *>(scaleDistance),8) ||
         !fovHook.install(image+0x49b17f,reinterpret_cast<void *>(setFov),8) ||
         !enemyDamageHook.install(image+0x66c23,reinterpret_cast<void *>(scaleEnemyDamage),8))

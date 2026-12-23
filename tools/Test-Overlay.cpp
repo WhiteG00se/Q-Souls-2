@@ -50,7 +50,23 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     void *present=(*reinterpret_cast<void ***>(chain.p))[8];
     REQUIRE(!initializeQuality(temporary,image));
     REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9 && image[0x66c23]==0xe9);
+    // Replace native calls: the test never executes game code.
+    static BYTE game[0xb0], data[0xc8], status[0x70], events[0x28], eventFlags[1];
+    static bool hosted, ngPlus, ngPlus2;
+    gameManager=new BYTE *(nullptr);
+    effectiveCycle=[]() { return hosted ? 5 : *cycleCounter(); };
+    setEventFlag=[](void *, unsigned id, BYTE value) -> BYTE {
+        (id==100100 ? ngPlus : ngPlus2)=value;
+        return id==100100 || id==100110;
+    };
+    REQUIRE(!readCycle(cycleCounter()));
+    *gameManager=game;
+    *(BYTE **)(game+0xa8)=data; *(BYTE **)(data+0xc0)=status;
+    *(BYTE **)(game+0x70)=events; *(BYTE **)(events+0x20)=eventFlags;
+    int &cycle=*(int *)(status+0x68);
+    cycle=1;
     openQuality(image);
+    REQUIRE(shownCycle==1);
     auto input=[&](DWORD press,DWORD repeat) {
         DWORD words[7]={press,repeat};
         return qualityInput(image,0,words);
@@ -88,6 +104,19 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         REQUIRE((int)GetPrivateProfileIntW(L"Quality",choice.key,0,qualityPath)==choice.value());
         REQUIRE(input(0,2));
     }
+    REQUIRE(row==cycleRow && input(0,4) && cycle==1 && !ngPlus);
+    REQUIRE(input(0,8) && cycle==2 && ngPlus && !ngPlus2);
+    REQUIRE(input(0,8) && cycle==3 && ngPlus && ngPlus2);
+    for (int i=0;i<10;++i) REQUIRE(input(0,8));
+    REQUIRE(cycle==lastCycle);
+    hosted=true;
+    REQUIRE(input(0,4) && cycle==lastCycle && shownCycle==5);
+    cycle=5;
+    REQUIRE(input(0,4) && shownCycle==5); // Still the host's, even from an equal cycle.
+    hosted=false;
+    for (int i=0;i<10;++i) REQUIRE(input(0,4));
+    REQUIRE(cycle==1 && !ngPlus && !ngPlus2);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK && input(0,2));
     REQUIRE(row==0 && cameraFov>1.186f && cameraFov<1.187f && cameraScale==3.f && damageScale==4.5f);
     // Verify enemy damage numbers scale from 720p and stay anchored at their bottom edge.
     static float capturedMat[16];

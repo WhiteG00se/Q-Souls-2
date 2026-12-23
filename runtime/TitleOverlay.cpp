@@ -218,7 +218,7 @@ struct Renderer {
         UINT rows = measured ? (UINT)size.cy + 2 : 0;
         if (mode) {
             width=height*27;
-            rows=height*22;
+            rows=height*25;
         }
         BITMAPINFO info = {};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
