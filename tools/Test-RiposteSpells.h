@@ -1,6 +1,14 @@
 #pragma once
 
-static int nativeCriticals, testList;
+static int nativeCriticals;
+static _Alignas(8) BYTE testList[0x40], testParams[0x40], testRow[0x28];
+static void testLookup(BYTE *params, int id)
+{
+    if (params != testParams) abort();
+    *(BYTE **)(params + 0x38) = testRow;
+    *(int *)(testRow + 0x24) = id + 100;
+}
+static int testMaxUses(int key) { return key - 100; }
 static void testCritical(BYTE *attacker) { nativeCriticals += !!attacker; }
 
 // Spell IDs double as their maximum uses.
@@ -21,7 +29,8 @@ static void testJump(size_t address, void *target)
 static int testRiposteSpells(void)
 {
     static const BYTE spells[][3] = { // Limit, uses before and after a riposte
-        {5,0,1}, {6,6,6}, {7,0,2}, {8,0,2}, {8,0,0}, {8,0,0}, {7,7,7}, {3,2,3}, {3,0,1}, {4,9,4}, {4,0,2}
+        {5,0,1}, {6,6,6}, {7,0,2}, {8,0,3}, {8,0,0}, {8,0,0}, {7,7,7}, {3,2,3}, {3,0,0}, {4,9,4}, {4,0,1},
+        {9,0,1}, {10,0,2}, {39,0,4}
     };
     enum { Count = ARRAYSIZE(spells), ImageSize = 0x1615000 };
     static _Alignas(8) BYTE nodes[Count][0x28], bag[0x259d0], links[3][0x18], manager[0xd8], player[8], attacker[0x28], grab[0x20];
@@ -30,6 +39,9 @@ static int testRiposteSpells(void)
     CHECK(scholarBase);
     testJump(0x32c530, testCritical);
     testJump(0x1aee80, testAddUses);
+    testJump(0x1bb0f0, testLookup);
+    testJump(0x1ab750, testMaxUses);
+    *(BYTE **)(testList + 0x38) = testParams;
     BYTE **global = (BYTE **)(scholarBase + 0x16148f0);
     *global = manager;
     *(BYTE **)(manager + 0xa8) = links[0];
