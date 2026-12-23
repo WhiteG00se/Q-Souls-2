@@ -1,6 +1,20 @@
 #pragma once
 #include "ParamTable.h"
 
+static BOOL applyHollowingFloor(BYTE *data, size_t size)
+{
+    ParamTable table;
+    unsigned id;
+    if (!openParam(&table, data, size, "CRIMINAL_AND_DECEASED_PARAM") || table.count != 1)
+        return FALSE;
+    BYTE *row = paramRow(&table, 0, 12, &id);
+    if (!row || id != 0) return FALSE;
+
+    row[8] = 80; // Minimum max HP percentage.
+    row[9] = 80; // Minimum for Wretches.
+    return TRUE;
+}
+
 // Healing miracle range and blocking stats. Field offsets: soulsmods/Paramdex DS2S.
 enum { DamageRow = 124, ReinforceRow = 244, HealRows = 26, ExcerptHeal = 32030001, AllyTarget = 8 };
 

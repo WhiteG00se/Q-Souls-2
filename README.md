@@ -24,6 +24,7 @@
   - 85%, 50–55: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
   - 88%, 60–66: Greatswords, curved greatswords, thrusting swords, hammers, spears, halberds, scythes, fists, claws, medium shields
   - 91%, 70–77: Ultra greatswords, greataxes, great hammers, lances, greatshields
+- Hollowing max HP loss caps 50% => 20%. While Ring of Binding is equipped: no max HP loss
 - Fall damage never exceeds 5% of max HP; bottomless pits still kill
 - Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
 - FPS timing fixes: [DS2 FPS Unlock by zofrea1](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar), [MIT license](third_party/ds2-fps-unlock/LICENSE).

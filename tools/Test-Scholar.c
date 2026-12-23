@@ -316,6 +316,46 @@ static int testBlocking(void)
     return 0;
 }
 
+static int testHollowingFloor(void)
+{
+    enum { start = 64 + 24 };
+    BYTE file[start + 12] = {0}, expected[sizeof(file)];
+    file[10] = 1;
+    file[0x2d] = 4;
+    strcpy((char *)file+12, "CRIMINAL_AND_DECEASED_PARAM");
+    file[72] = start;
+    const BYTE row[] = {1,1,1,10,100,1,5,5,50,5,50,0};
+    memcpy(file+start, row, sizeof(row));
+    CHECK(!applyHollowingFloor(file, sizeof(file)-1));
+    CHECK(!memcmp(file+start, row, sizeof(row)));
+    memcpy(expected, file, sizeof(file));
+    expected[start+8] = expected[start+9] = 80;
+    CHECK(applyHollowingFloor(file, sizeof(file)));
+    CHECK(!memcmp(file, expected, sizeof(file)));
+    return 0;
+}
+
+static int testBindingRing(const BYTE *image)
+{
+    const BYTE *site = image + HollowingPenaltySite;
+    CHECK(site[0] == 0xe8 && !hollowingLayout(image));
+    int displacement;
+    memcpy(&displacement, site+1, 4);
+    const BYTE *stub = site+5+displacement;
+    float stats[0x430/sizeof(float)+1] = {0};
+    const float multipliers[] = {1.0f, 0.5f, 0.75f};
+    const float expected[] = {20.0f, 0.0f, 15.0f};
+    for (size_t i = 0; i < ARRAYSIZE(multipliers); ++i) {
+        stats[ARRAYSIZE(stats)-1] = multipliers[i];
+        float loss = 20;
+        // The leaf stub takes the native XMM0 penalty and RSI stats pointer.
+        __asm__ volatile ("movss %0, %%xmm0; call *%1; movss %%xmm0, %0"
+                          : "+m"(loss) : "r"(stub), "S"(stats) : "xmm0", "cc", "memory");
+        CHECK(loss == expected[i]);
+    }
+    return 0;
+}
+
 static int testFallDamage(BYTE *image)
 {
     // Both jumps must land on the same instruction: the tiered formula after the lethal check.
@@ -408,6 +448,7 @@ int wmain(int argc, wchar_t **argv)
     SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     CHECK(installPresentation(image));
+    CHECK(!testBindingRing(image));
     CHECK(!levelLayout(image) && !eldenRingLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
@@ -424,7 +465,7 @@ int wmain(int argc, wchar_t **argv)
     skipLogo(state);
     CHECK(state[8] == 4 && !state[9]);
     CHECK(!testClasses(0) && !testClasses(3) && !testClasses(0x84));
-    CHECK(!testHealing() && !testBlocking());
+    CHECK(!testHealing() && !testBlocking() && !testHollowingFloor());
     CHECK(readTheme(argv[2]));
     enterMain = enterGame = enterPrologue = leaveTitle = dummy;
     enterTopMenu = leaveTopMenu = dummy;
@@ -452,6 +493,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }
