@@ -2,12 +2,11 @@
 // Included by Test-Scholar.c after the runtime. Game functions are replaced with test doubles.
 #include "Test-EldenRingPad.h"
 
-static BYTE startMenuOpen, dialogClear = 1, noticeClear = 1, busyA, busyB;
+static BYTE startMenuOpen, dialogOpen, noticeClear = 1, busy;
 static BYTE startMenuDouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return startMenuOpen; }
-static BYTE dialogDouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return dialogClear; }
+static BYTE dialogDouble(void) { return dialogOpen; }
 static BYTE noticeDouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return noticeClear; }
-static BYTE busyADouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return busyA; }
-static BYTE busyBDouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return busyB; }
+static BYTE busyDouble(BYTE *frontend, int unused) { (void)frontend; (void)unused; return busy; }
 static BYTE talkDouble(void) { return 5; }
 static int stanceDouble(void *left, void *right) { return left && right ? 3 : 0; }
 static const wchar_t *guideText;
@@ -41,8 +40,8 @@ static PadMode watchedMode(void) { return watchScreen() == 5 ? (PadMode)eldenRin
 static int testEldenRing(BYTE *image)
 {
     static const struct { DWORD rva; void *function; } doubles[] = {
-        {0x5008e0, startMenuDouble}, {0x500440, dialogDouble}, {0x500420, noticeDouble}, {0x500b10, busyADouble},
-        {0x5009a0, busyBDouble}, {0x194a30, talkDouble}, {0x34d930, stanceDouble}, {0x503620, textDouble},
+        {0x5008e0, startMenuDouble}, {0x500790, dialogDouble}, {0x500420, noticeDouble}, {0x500b10, busyDouble},
+        {0x194a30, talkDouble}, {0x34d930, stanceDouble}, {0x503620, textDouble},
         {0x509510, setTextDouble}, {0xaf3f30, buttonsDouble}, {0x455710, stepDouble}
     };
     for (size_t i = 0; i < ARRAYSIZE(doubles); ++i) PAD_CHECK(placeDouble(image + doubles[i].rva, doubles[i].function));
@@ -73,7 +72,7 @@ static int testEldenRing(BYTE *image)
     }
     *(int *)(guide + 0x2c4) = 0;
     PAD_CHECK(watchedMode() == PadPlay);
-    BYTE *popups[] = {&dialogClear, &noticeClear, &busyA, &busyB};
+    BYTE *popups[] = {&dialogOpen, &noticeClear, &busy};
     for (size_t i = 0; i < ARRAYSIZE(popups); ++i) {
         *popups[i] ^= 1;
         PAD_CHECK(watchedMode() == PadPopup);

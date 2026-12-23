@@ -11,7 +11,7 @@ static BYTE *eldenRingAt(DWORD rva) { return scholarBase + rva; }
 static volatile LONG eldenRingScreen;
 static volatile ULONGLONG eldenRingScreenTime;
 
-// Same checks as the game's own "can the player talk now" query, but without
+// Based on the game's own "can the player talk now" query, but without
 // its interact prompt check, which is also set during normal play.
 static PadMode screenMode(BYTE *frontend)
 {
@@ -22,8 +22,9 @@ static PadMode screenMode(BYTE *frontend)
     DWORD open = *(DWORD *)(frontend + 0x3b8);
     // The Start menu's flag can drop while it loads, so ask for that one directly.
     if ((open & Menus) || ((Query)eldenRingAt(0x5008e0))(frontend, 0)) return PadRaw;
-    BOOL clear = !open && ((Query)eldenRingAt(0x500440))(frontend, 0) && ((Query)eldenRingAt(0x500420))(frontend, 0) &&
-        !((Query)eldenRingAt(0x500b10))(frontend, 0) && !((Query)eldenRingAt(0x5009a0))(frontend, 0);
+    // Item pickups, player messages and message boxes; the talk query misses some of these.
+    BOOL dialog = ((BYTE (*)(void))eldenRingAt(0x500790))();
+    BOOL clear = !open && !dialog && ((Query)eldenRingAt(0x500420))(frontend, 0) && !((Query)eldenRingAt(0x500b10))(frontend, 0);
     return clear ? PadPlay : PadPopup;
 }
 
@@ -128,10 +129,9 @@ static BOOL eldenRingLayout(BYTE *image)
     return matchCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)) &&
            !memcmp(image + 0x4fe576, "\x83\xb9\xb8\x03\x00\x00\x00", 7) &&
            !memcmp(image + 0x5008e0, "\x48\x8b\x89\xf8\x00\x00\x00", 7) &&
-           !memcmp(image + 0x500440, "\x48\x8b\x81\xf0\x00\x00\x00", 7) &&
+           !memcmp(image + 0x5007b1, "\x48\x8b\x8f\xd8\x00\x00\x00", 7) &&
            !memcmp(image + 0x500420, "\x48\x8b\x89\xf0\x00\x00\x00", 7) &&
-           !memcmp(image + 0x500b10, "\x48\x8b\x89\xd8\x00\x00\x00", 7) &&
-           !memcmp(image + 0x5009a0, "\x48\x8b\x89\xd8\x00\x00\x00", 7);
+           !memcmp(image + 0x500b10, "\x48\x8b\x89\xd8\x00\x00\x00", 7);
 }
 
 static DWORD (WINAPI *readPad)(DWORD, XINPUT_STATE *);
