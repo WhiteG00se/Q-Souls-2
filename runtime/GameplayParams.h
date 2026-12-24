@@ -111,3 +111,66 @@ static BOOL applyBlocking(BYTE *data, size_t size)
     }
     return TRUE;
 }
+
+enum { ShopRow = 36, ShopPriceRate = 0x1c };
+
+static BOOL isLifegem(unsigned item)
+{
+    return item == 60010000 || item == 60020000 || item == 60030000; // Lifegem, Radiant, Old Radiant
+}
+
+// Shops charge the item's base price times this rate. Trades with a rate of zero stay free.
+static BOOL applyShopPrices(BYTE *data, size_t size)
+{
+    ParamTable table;
+    BOOL original = FALSE;
+    unsigned id, item;
+    float rate;
+    if (!openParam(&table, data, size, "SHOP_LINEUP_PARAM")) return FALSE;
+    for (size_t i = 0; i < table.count; ++i) {
+        BYTE *row = paramRow(&table, i, ShopRow, &id);
+        if (!row) return FALSE;
+        memcpy(&item, row, 4);
+        memcpy(&rate, row + ShopPriceRate, 4);
+        if (rate >= 1 && !isLifegem(item)) original = TRUE;
+    }
+    // Reduced rates are all below 1, so a table that is loaded twice is not reduced again.
+    for (size_t i = 0; original && i < table.count; ++i) {
+        BYTE *row = paramRow(&table, i, ShopRow, &id);
+        memcpy(&item, row, 4);
+        if (isLifegem(item)) continue;
+        memcpy(&rate, row + ShopPriceRate, 4);
+        rate *= 0.1f;
+        memcpy(row + ShopPriceRate, &rate, 4);
+    }
+    return TRUE;
+}
+
+enum { ItemRow = 84, ItemBuyPrice = 0x30, ItemSellPrice = 0x34 };
+
+// Items sell for 10% of their base price, which matches the reduced shop prices.
+// Only Gilligan's 20% discount on his unlimited stock would allow a profit.
+static BOOL applySellPrices(BYTE *data, size_t size)
+{
+    static const unsigned discounted[] = {
+        2430000, 3410000, 3600000, 11400000,    // Reinforced Club, Claws, Whip, Wooden Shield
+        21020100, 21020101, 21020102, 21020103, // Thief Mask, Black Leather set
+        60240000, 60290000, 60600000            // Aromatic Ooze, Bleeding Serum, Lacerating Knife
+    };
+    ParamTable table;
+    unsigned id;
+    int buy, sell;
+    if (!openParam(&table, data, size, "ITEM_PARAM")) return FALSE;
+    for (size_t i = 0; i < table.count; ++i) {
+        BYTE *row = paramRow(&table, i, ItemRow, &id);
+        if (!row) return FALSE;
+        for (size_t j = 0; j < ARRAYSIZE(discounted); ++j) {
+            if (id != discounted[j]) continue;
+            memcpy(&buy, row + ItemBuyPrice, 4);
+            memcpy(&sell, row + ItemSellPrice, 4);
+            if (sell > buy * 8 / 100) sell = buy * 8 / 100;
+            memcpy(row + ItemSellPrice, &sell, 4);
+        }
+    }
+    return TRUE;
+}

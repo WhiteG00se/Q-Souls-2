@@ -36,7 +36,8 @@ static LoadParam loadParam;
 static BOOLEAN loadGameParam(void *resource, BYTE *data, int size)
 {
     if (size > 0 && !applyClasses(data, (size_t)size) && !applyHealing(data, (size_t)size) &&
-        !applyHollowingFloor(data, (size_t)size))
+        !applyHollowingFloor(data, (size_t)size) && !applyShopPrices(data, (size_t)size) &&
+        !applySellPrices(data, (size_t)size))
         applyBlocking(data, (size_t)size);
     return loadParam(resource, data, size);
 }

@@ -239,6 +239,7 @@ static int testClasses(unsigned flags)
 }
 
 static float paramFloat(const BYTE *row, size_t offset) { float value; memcpy(&value, row+offset, 4); return value; }
+#include "Test-ShopPrices.h"
 
 static int testHealing(void)
 {
@@ -467,7 +468,7 @@ int wmain(int argc, wchar_t **argv)
     skipLogo(state);
     CHECK(state[8] == 4 && !state[9]);
     CHECK(!testClasses(0) && !testClasses(3) && !testClasses(0x84));
-    CHECK(!testHealing() && !testBlocking() && !testHollowingFloor());
+    CHECK(!testHealing() && !testBlocking() && !testHollowingFloor() && !testShopPrices() && !testSellPrices());
     CHECK(readTheme(argv[2]));
     enterMain = enterGame = enterPrologue = leaveTitle = dummy;
     enterTopMenu = leaveTopMenu = dummy;
