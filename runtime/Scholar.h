@@ -7,6 +7,7 @@
 #include "FallDamage.h"
 #include "Hollowing.h"
 #include "RiposteSpells.h"
+#include "SellDuplicates.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -35,26 +36,43 @@ static void onLeave(void *state) { hideTitle(); leaveTitle(state); }
 typedef void (*ListUpdate)(void *, float, BYTE, const DWORD *);
 static ListUpdate updateList;
 static void (*confirmList)(BYTE *, unsigned);
-static EnterState leaveList;
+static EnterState leaveList, cancelList;
 extern void openQuality(void *group);
+extern void openConfirm(void *group, const SellText *text, unsigned souls);
+extern BOOL confirmQuality(void *group);
+extern BOOL cancelQuality(void *group);
 extern void closeQuality(void *group);
 extern BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons);
 extern DWORD initializeQuality(const wchar_t *root, BYTE *image);
 
 // Scholar's shared list stores the original label pointer in each row.
 // Match our own pointer so hidden rows and other lists need no fixed index.
+// The game turns confirm and cancel into these events and clears them from
+// the input that onListUpdate gets, so an open panel handles them here.
 static void onListConfirm(BYTE *group, unsigned index)
 {
+    if (confirmQuality(group)) return;
     BYTE *list = *(BYTE **)(group + 0xf8);
     if (list && !group[0x158] && index < *(size_t *)(list + 0x830) && index < 256) {
         uintptr_t rows = ((uintptr_t)(list + 0x28) + 7) & ~(uintptr_t)7;
         BYTE *item = ((BYTE **)rows)[index];
-        if (item && *(const wchar_t **)(item + 0x10) == qualityLabel) {
+        const wchar_t *label = item ? *(const wchar_t **)(item + 0x10) : NULL;
+        const SellText *text = sellText(scholarLanguage());
+        if (label == qualityLabel) {
             openQuality(group);
+            return;
+        }
+        if (label == text->duplicates) {
+            openConfirm(group, text, surplusSouls(FALSE));
             return;
         }
     }
     confirmList(group, index);
+}
+
+static void onListCancel(void *group)
+{
+    if (!cancelQuality(group)) cancelList(group);
 }
 
 static void onListUpdate(void *group, float dt, BYTE inactive, const DWORD *buttons)
@@ -75,6 +93,7 @@ static const struct {
     void *handler;
 } scholarHooks[] = {
     {0x10ae170, 0x1d990, (void **)&updateList, onListUpdate},
+    {0x10ae1a0, 0x1c1a0, (void **)&cancelList, onListCancel},
     {0x10ae200, 0x1d060, (void **)&leaveList, onListLeave},
     {0x10ae260, 0x1c320, (void **)&confirmList, onListConfirm},
     {0x10bd960, 0xfd980, NULL, skipLogo},
@@ -89,7 +108,8 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !hollowingLayout(image) || !riposteLayout(image)) return FALSE;
+    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
+        !sellLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;

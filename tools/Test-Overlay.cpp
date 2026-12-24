@@ -1,4 +1,7 @@
 // Off-screen software rendering, no game process.
+static int sales;
+extern "C" void countSale(void) { ++sales; }
+#define sellDuplicates countSale
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
@@ -163,6 +166,29 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     REQUIRE(displaymode::isBetterMode(m144Def, m144, true, 5120, 2880, 32, 165));
     REQUIRE(input(0x200,0) && !qualityOwner);
     REQUIRE(!input(0,0));
+    // The sell question starts at No. Only a confirmed Yes sells.
+    for (unsigned language=0;language<12;++language) {
+        openConfirm(image,sellText(language),999999999);
+        REQUIRE(renderer.draw(chain.p,true)==S_OK);
+        HDC dc=CreateCompatibleDC(nullptr);
+        HFONT font=CreateFontW(-26,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_ROMAN,L"Times New Roman");
+        HGDIOBJ previous=SelectObject(dc,font);
+        RECT box={0,0,26*23,0};
+        DrawTextW(dc,confirming->question,-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
+        SelectObject(dc,previous); DeleteObject(font); DeleteDC(dc);
+        REQUIRE(box.right<=26*23 && box.bottom<=26*8);
+    }
+    sales=0;
+    REQUIRE(!confirmQuality(image+1) && confirmQuality(image) && !qualityOwner && !sales);
+    openConfirm(image,sellText(1),5);
+    REQUIRE(input(0,8) && input(0,1) && cancelQuality(image) && !qualityOwner && !sales);
+    REQUIRE(!cancelQuality(image) && !confirmQuality(image));
+    openConfirm(image,sellText(1),5);
+    REQUIRE(input(0,2) && confirmQuality(image) && !qualityOwner && sales==1);
+    openQuality(image);
+    REQUIRE(!confirming && confirmQuality(image) && qualityOwner && sales==1);
+    closeQuality(image);
     active=0;
     for (int fps:rates) {
         options[0].select(fps);

@@ -3,6 +3,9 @@
 #include "../third_party/ds2-fps-unlock/src/limiter.h"
 #include "../third_party/ds2-fps-unlock/src/patches.h"
 #include "NewGameCycle.h"
+#include "SellText.h"
+
+extern "C" void sellDuplicates(void);
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -37,6 +40,9 @@ extern "C" {
 }
 int row=0;
 void *qualityOwner=nullptr;
+const SellText *confirming=nullptr; // The panel asks this instead of showing the settings.
+unsigned offeredSouls;
+enum { AnswerYes, AnswerNo, AnswerCount };
 bool saveError=false;
 unsigned revision=1;
 
@@ -126,6 +132,26 @@ BOOL drawRow(HDC dc, int width, int height, int index, const wchar_t *name, cons
            DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
 }
 
+int panelHeight(int height) { return height*(confirming ? 21 : 25); }
+
+BOOL drawConfirm(HDC dc, int width, int height)
+{
+    SetTextColor(dc,RGB(255,255,255));
+    RECT box={height*2,height*4,width-height*2,height*12};
+    BOOL drawn=DrawTextW(dc,confirming->question,-1,&box,DT_CENTER|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0;
+    wchar_t souls[64];
+    swprintf(souls,ARRAYSIZE(souls),L"%ls: +%u",confirming->souls,offeredSouls);
+    RECT total={height*2,height*12,width-height*2,height*14};
+    drawn=DrawTextW(dc,souls,-1,&total,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
+    for (int i=0;i<AnswerCount;++i) {
+        SetTextColor(dc,row==i ? RGB(214,177,106) : RGB(255,255,255));
+        RECT answer={height*2,height*(15+2*i),width-height*2,height*(17+2*i)};
+        drawn=DrawTextW(dc,i==AnswerYes ? confirming->yes : confirming->no,-1,&answer,
+                        DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
+    }
+    return drawn;
+}
+
 BOOL drawQuality(HDC dc, int width, int height, HFONT font)
 {
     HFONT heading=CreateFontW(-(int)(height*3/2),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
@@ -134,7 +160,7 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     if (heading) SelectObject(dc,heading);
     SetTextColor(dc,RGB(214,177,106));
     RECT titleBox={height,height,width-height,height*3};
-    BOOL drawn=DrawTextW(dc,L"Q Souls",-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
+    BOOL drawn=DrawTextW(dc,confirming ? confirming->duplicates : L"Q Souls",-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
     SelectObject(dc,font);
     if (heading) DeleteObject(heading);
     HPEN rule=CreatePen(PS_SOLID,1,RGB(160,125,65));
@@ -145,6 +171,7 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         SelectObject(dc,previousPen);
         DeleteObject(rule);
     }
+    if (confirming) return drawConfirm(dc,width,height) && drawn;
     wchar_t value[64];
     for (int i=0;i<optionCount;++i) {
         auto &choice=options[i];
@@ -173,8 +200,19 @@ extern "C" void openQuality(void *group)
 {
     Lock guard(&renderLock);
     qualityOwner=group;
+    confirming=nullptr;
     row=0;
     shownCycle=readCycle(cycleCounter());
+    ++revision;
+}
+
+extern "C" void openConfirm(void *group, const SellText *text, unsigned souls)
+{
+    Lock guard(&renderLock);
+    qualityOwner=group;
+    confirming=text;
+    offeredSouls=souls;
+    row=AnswerNo;
     ++revision;
 }
 
@@ -184,17 +222,37 @@ extern "C" void closeQuality(void *group)
     if (group==qualityOwner) qualityOwner=nullptr;
 }
 
+extern "C" BOOL confirmQuality(void *group)
+{
+    Lock guard(&renderLock);
+    if (qualityOwner!=group) return FALSE;
+    if (confirming) {
+        qualityOwner=nullptr;
+        if (row==AnswerYes) sellDuplicates();
+    }
+    return TRUE;
+}
+
+extern "C" BOOL cancelQuality(void *group)
+{
+    Lock guard(&renderLock);
+    if (qualityOwner!=group) return FALSE;
+    qualityOwner=nullptr;
+    return TRUE;
+}
+
 extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
 {
     Lock guard(&renderLock);
     if (qualityOwner!=group) return FALSE;
     if (inactive) return TRUE;
     DWORD directions=buttons[0]|buttons[1];
+    int rows=confirming ? AnswerCount : rowCount;
     if (buttons[0] & 0x200) qualityOwner=nullptr;
     else if (directions & 3) {
-        row=(row+((directions & 1)?rowCount-1:1))%rowCount;
+        row=(row+((directions & 1)?rows-1:1))%rows;
         ++revision;
-    } else if (directions & 12) adjust((directions & 4)?-1:1);
+    } else if (!confirming && directions & 12) adjust((directions & 4)?-1:1);
     return TRUE;
 }
 

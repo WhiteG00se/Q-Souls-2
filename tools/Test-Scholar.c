@@ -4,9 +4,13 @@
 void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-EldenRing.h"
 #include "Test-RiposteSpells.h"
+#include "Test-SellDuplicates.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
+
+static unsigned cancelled;
+static void testCancel(void *group) { if (group) ++cancelled; }
 
 static int testQualityRow(void)
 {
@@ -26,6 +30,19 @@ static int testQualityRow(void)
     onListConfirm(group,2);
     CHECK(forwarded==2 && qualityInput(group,0,back));
     CHECK(!qualityInput(group,0,back));
+    // Confirm reaches an open panel as another list event, never as a button.
+    cancelList=testCancel;
+    *(const wchar_t **)(item+0x10)=sellText(scholarLanguage())->duplicates;
+    onListConfirm(group,2);
+    CHECK(qualityInput(group,0,(DWORD[7]){0}));
+    onListConfirm(group,2);
+    CHECK(!qualityInput(group,0,back) && forwarded==2);
+    onListConfirm(group,2);
+    onListCancel(group);
+    CHECK(!cancelled && !qualityInput(group,0,back));
+    onListCancel(group);
+    CHECK(cancelled==1);
+    *(const wchar_t **)(item+0x10)=qualityLabel;
     onListConfirm(group,2);
     closeQuality(group);
     CHECK(!qualityInput(group,0,back));
@@ -442,6 +459,7 @@ int wmain(int argc, wchar_t **argv)
     int failure=testOverlay(argv[2],image,argv[3]);
     if (failure) fprintf(stderr,"Overlay test failed at line %d\n",failure);
     CHECK(!failure);
+    scholarBase = image;
     CHECK(!testQualityRow());
     CHECK(*factory==oldFactory && *device==oldDevice);
     CHECK(!testFallDamage(image));
@@ -454,7 +472,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!levelLayout(image) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
-    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells());
+    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
     CHECK(!testLevelCursor() && !testLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
@@ -496,6 +514,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, riposte spells, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, riposte spells, selling, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

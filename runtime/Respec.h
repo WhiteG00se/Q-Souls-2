@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include "SellText.h"
 
 static BYTE *scholarBase;
 #define NATIVE(rva, result, ...) ((result (*)(__VA_ARGS__))(scholarBase + (rva)))
@@ -177,19 +178,24 @@ static void levelInput(LevelMenu *menu, float elapsed, BYTE blocked, DWORD *inpu
 }
 
 // Reuse the bonfire's submenu job and return-to-bonfire callback. The
-// native factory handles IDs 1..4. Only our menu entry requests ID 5.
-static DWORD openingLevelThread;
-static void *openLevel(void *scene, void *result)
+// native factory handles IDs 1..4. Only our menu entries request the others.
+enum { LevelSubmenu = 5, SellSubmenu = 6 };
+static DWORD openingThread;
+static int openingSubmenu;
+static void *openSubmenu(void *scene, void *result, int id)
 {
-    openingLevelThread = GetCurrentThreadId();
+    openingSubmenu = id;
+    openingThread = GetCurrentThreadId();
     void *job = NATIVE(0xd90b0, void *, void *, void *)(scene, result);
-    openingLevelThread = 0;
+    openingThread = 0;
     return job;
 }
+static void *openLevel(void *scene, void *result) { return openSubmenu(scene, result, LevelSubmenu); }
+static void *openSell(void *scene, void *result) { return openSubmenu(scene, result, SellSubmenu); }
 
 static void *submenuJob(void *job, void *owner, void *factory, int id)
 {
-    if (openingLevelThread == GetCurrentThreadId()) id = 5;
+    if (openingThread == GetCurrentThreadId()) id = openingSubmenu;
     return NATIVE(0x56450, void *, void *, void *, void *, int)(job, owner, factory, id);
 }
 
@@ -216,9 +222,18 @@ static void destroyLevel(BYTE *group)
     if (owned) NATIVE(0x20890, void, BYTE *)(group + LevelGroupSize);
 }
 
+// The merchants' sell screen reads its layout pair at +0x108. The bonfire
+// keeps the same pair for its item box at +0x300.
+static void *sellGroup(BYTE *scene, void *heap)
+{
+    void *group = NATIVE(0x833320, void *, size_t, size_t, void *)(0x3dd0, 8, heap);
+    return group ? NATIVE(0xae920, void *, void *, BYTE *)(group, scene + 0x300 - 0x108) : NULL;
+}
+
 static void *bonfireGroup(BYTE *scene, void *heap, int id)
 {
-    if (id != 5) return NATIVE(0xd87c0, void *, BYTE *, void *, int)(scene, heap, id);
+    if (id == SellSubmenu) return sellGroup(scene, heap);
+    if (id != LevelSubmenu) return NATIVE(0xd87c0, void *, BYTE *, void *, int)(scene, heap, id);
     size_t size = LevelGroupSize + LevelLayoutSize;
     BYTE *group = NATIVE(0x833320, void *, size_t, size_t, void *)(size, 8, heap);
     if (!group) return NULL;
@@ -261,24 +276,39 @@ static const wchar_t *levelTitle(unsigned language)
 
 static const wchar_t qualityLabel[] = L"Q Souls";
 
-static void *addLevel(void *menu, const wchar_t *label, BonfireAction **original)
+static DWORD scholarLanguage(void) { return *(DWORD *)(scholarBase + 0x1616cb8); }
+
+typedef void *(*AppendRow)(void *, const wchar_t *, BonfireAction **);
+static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const BonfireAction *original,
+                       void *(*open)(void *, void *))
 {
-    typedef void *(*Append)(void *, const wchar_t *, BonfireAction **);
-    Append append = (Append)(scholarBase + 0x2b240);
+    if (!original) return;
+    void *heap = NATIVE(0x46bd0, void *, void)();
+    BonfireAction *action = NATIVE(0x833320, void *, size_t, size_t, void *)(sizeof(*action), 8, heap);
+    if (!action) return;
+    *action = (BonfireAction){original->vtable, 0, 0, open, 0, original->scene};
+    NATIVE(0x833650, void, int *)(&action->references);
+    append(menu, label, &action); // consumes the reference
+}
+
+// The bonfire list has room for 11 rows: up to six native ones and these four.
+static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
+{
+    AppendRow append = (AppendRow)(scholarBase + 0x2b240);
+    const SellText *text = sellText(scholarLanguage());
+    // Appending the native row (Attune spells) consumes its action.
+    BonfireAction copy, *native = NULL;
     if (*original) {
-        void *heap = NATIVE(0x46bd0, void *, void)();
-        BonfireAction *action = NATIVE(0x833320, void *, size_t, size_t, void *)(sizeof(*action), 8, heap);
-        if (action) {
-            *action = (BonfireAction){(*original)->vtable, 0, 0, openLevel, 0, (*original)->scene};
-            NATIVE(0x833650, void, int *)(&action->references);
-            const wchar_t *title = levelTitle(*(DWORD *)(scholarBase + 0x1616cb8));
-            append(menu, title, &action); // consumes the reference
-        }
+        copy = **original;
+        native = &copy;
     }
+    addSubmenu(append, menu, levelTitle(scholarLanguage()), native, openLevel);
+    append(menu, label, original);
     // The list confirmation handler opens our panel without starting a submenu job.
     BonfireAction *none = NULL;
-    append(menu, qualityLabel, &none);
-    return append(menu, label, original);
+    append(menu, text->duplicates, &none);
+    addSubmenu(append, menu, text->items, native, openSell);
+    return append(menu, qualityLabel, &none);
 }
 #undef NATIVE
 
@@ -288,7 +318,7 @@ static const CallPatch levelCalls[] = {
     {0xce3de, 0x1093b0, levelInput},
     {0xcd105, 0x1fb960, previewOffset}, {0xcd2ab, 0x1fb940, previewPrice},
     {0xcd305, 0x38d510, priceRowStat}, {0xcd3ca, 0x29890, showPrice},
-    {0xd72bb, 0x2b240, addLevel}, {0xd9113, 0x56450, submenuJob},
+    {0xd72bb, 0x2b240, addRows}, {0xd9113, 0x56450, submenuJob},
     {0xd73f1, 0xd87c0, bonfireGroup},
     {0xce1aa, 0x1fb6e0, canLower}, {0xce1bc, 0x1fb890, lowerStat},
     {0xc9eb3, 0x1fb7b0, canBuy},
