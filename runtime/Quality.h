@@ -12,7 +12,7 @@ extern "C" int playerLevel(void);
 extern "C" int lowerLevel(int cap, BOOL apply);
 extern "C" int pageDirection(void);
 
-extern "C" volatile LONG durabilityRework, levelCap;
+extern "C" volatile LONG durabilityRework, hideAuras, levelCap;
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -35,11 +35,12 @@ Option options[] = {
     {L"FOV",angles,ARRAYSIZE(angles),2,2},
     {L"Camera Distance",distances,ARRAYSIZE(distances),5,5},
     {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0},
-    {L"Durability Rework",switches,ARRAYSIZE(switches),0,0}
+    {L"Durability Rework",switches,ARRAYSIZE(switches),0,0},
+    {L"Hide Aura Effects",switches,ARRAYSIZE(switches),1,1}
 };
 constexpr int optionCount = ARRAYSIZE(options);
 // The New Game cycle belongs to the character, so its row follows the saved options.
-constexpr int capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
+constexpr int durabilityRow = 4, auraRow = 5, capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
 constexpr int highestLevel = 838;
 int editedCap; // Only takes effect once confirmed.
 ULONGLONG promptClosed;
@@ -113,7 +114,8 @@ __attribute__((naked)) void scaleEnemyDamage()
 
 void applySettings()
 {
-    InterlockedExchange(&durabilityRework,options[4].value());
+    InterlockedExchange(&durabilityRework,options[durabilityRow].value());
+    InterlockedExchange(&hideAuras,options[auraRow].value());
     cameraFov=options[1].value()*0.01745329252f;
     cameraScale=options[2].value()/100.f;
     damageScale=options[3].value()/720.f;
@@ -244,9 +246,9 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     for (int i=0;i<optionCount;++i) {
         auto &choice=options[i];
         const wchar_t *unit = i==1 ? L"\xb0" : i==2 ? L"%" : i==3 ? L"p" : L"";
-        if (choice.values==switches) wcscpy(value,choice.value() ? L"< On >" : L"< Off (default) >");
-        else swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,
-                 choice.index==choice.initial?L" (default)":L"");
+        const wchar_t *suffix = choice.index==choice.initial ? L" (default)" : L"";
+        if (choice.values==switches) swprintf(value,ARRAYSIZE(value),L"< %ls%ls >",choice.value() ? L"On" : L"Off",suffix);
+        else swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,suffix);
         const wchar_t *name = i==1 ? L"FOV (Y axis)" : i==3 ? L"Damage number size" : choice.key;
         drawn=drawRow(dc,width,height,i,name,value) && drawn;
     }
@@ -257,7 +259,9 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     else wcscpy(value,shownCycle ? L"< NG >" : L"< - >");
     drawn=drawRow(dc,width,height,cycleRow,L"New Game",value) && drawn;
     const wchar_t *status = saveError ? L"Could not save settings" :
-        row<optionCount && options[row].values==switches ?
+        row==auraRow ? L"Hides the glow of rings, gear and buffs around your character. "
+            L"Icons, weapon buffs and ailments stay visible." :
+        row==durabilityRow ?
             L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
             L"Special attacks still cost durability. Protection rings still break on death. "
             L"Santier's Spear breaks in 20 hits from full durability." :

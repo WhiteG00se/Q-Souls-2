@@ -11,6 +11,7 @@
 #include "Hollowing.h"
 #include "RiposteSpells.h"
 #include "Durability.h"
+#include "AuraEffects.h"
 #include "SellDuplicates.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
@@ -119,7 +120,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !sellLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !sellLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
@@ -154,11 +155,13 @@ static BOOL installPresentation(BYTE *image)
     BYTE *eldenRingStubs = riposteStubs + 16*ARRAYSIZE(riposteCalls);
     BYTE *torchStubs = eldenRingStubs + 16*ARRAYSIZE(eldenRingCalls);
     BYTE *wearStubs = torchStubs + 16*ARRAYSIZE(torchCalls);
-    BYTE *bindingStub = wearStubs + 16*ARRAYSIZE(durabilityCalls);
+    BYTE *auraStubs = wearStubs + 16*ARRAYSIZE(durabilityCalls);
+    BYTE *bindingStub = auraStubs + 16*ARRAYSIZE(auraCalls);
     if (!installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
         !installCalls(image, riposteStubs, riposteCalls, ARRAYSIZE(riposteCalls)) ||
         !installCalls(image, torchStubs, torchCalls, ARRAYSIZE(torchCalls)) ||
         !installCalls(image, wearStubs, durabilityCalls, ARRAYSIZE(durabilityCalls)) ||
+        !installCalls(image, auraStubs, auraCalls, ARRAYSIZE(auraCalls)) ||
         !installEldenRing(image, eldenRingStubs) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));

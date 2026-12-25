@@ -6,6 +6,7 @@ void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-RiposteSpells.h"
 #include "Test-SellDuplicates.h"
 #include "Test-LowerLevel.h"
+#include "Test-AuraEffects.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
@@ -527,6 +528,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!levelLayout(image) && !bonfireTorchLayout(image, base) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
     CHECK(!testInstalledCalls(image, torchCalls, ARRAYSIZE(torchCalls)));
+    CHECK(!testInstalledCalls(image, auraCalls, ARRAYSIZE(auraCalls)) && !testAuraEffects());
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
     CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
@@ -570,6 +572,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, infinite respawns, hollowing HP, riposte spells, selling, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, infinite respawns, hollowing HP, riposte spells, aura effects, selling, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }
