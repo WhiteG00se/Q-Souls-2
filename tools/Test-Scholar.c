@@ -331,8 +331,8 @@ static int testBlocking(void)
     CHECK(applyBlocking(file, sizeof(file)));
     BYTE *shield = file + start, *dagger = shield + ReinforceRow;
     CHECK(paramFloat(shield,0x50) == 91 && paramFloat(dagger,0x50) == 85);
-    CHECK(paramFloat(shield,0x74) == 70 && paramFloat(shield,0x88) == 73.5f && paramFloat(shield,0x9c) == 77);
-    CHECK(paramFloat(dagger,0x74) == 50 && paramFloat(dagger,0x88) == 55 && paramFloat(dagger,0x9c) == 55);
+    CHECK(paramFloat(shield,0x74) == 80 && paramFloat(shield,0x88) == 84 && paramFloat(shield,0x9c) == 88);
+    CHECK(paramFloat(dagger,0x74) == 60 && paramFloat(dagger,0x88) == 66 && paramFloat(dagger,0x9c) == 66);
     for (int i=0; i<2; ++i) { // Only physical block and stability may differ.
         BYTE *row = shield + ReinforceRow*i, *old = before + start + ReinforceRow*i;
         memcpy(old+0x50, row+0x50, 4);

@@ -21,10 +21,10 @@
 - Heal, Med Heal, Great Heal and Great Heal Excerpt heal allies within 40 m for the same amount; Soothing & Bountiful Sunlight reach 60 m
 - Ripostes and guard-break criticals (not backstabs) restore 10% of each attuned spell's combined maximum uses (rounded down) plus 1 use
 - Reworked blocking (physical block, stability from +0 to max upgrade):
-  - 70%, 40–44: Staves, chimes, pyromancy flames
-  - 85%, 50–55: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
-  - 88%, 60–66: Greatswords, curved greatswords, thrusting swords, hammers, spears, halberds, scythes, fists, claws, medium shields
-  - 91%, 70–77: Ultra greatswords, greataxes, great hammers, lances, greatshields
+  - 70%, 50–55: Staves, chimes, pyromancy flames
+  - 85%, 60–66: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
+  - 88%, 70–77: Greatswords, curved greatswords, thrusting swords, hammers, spears, halberds, scythes, fists, claws, medium shields
+  - 91%, 80–88: Ultra greatswords, greataxes, great hammers, lances, greatshields
 - Sell Items at every bonfire, with the merchants' sell menu
 - Sell Duplicates at every bonfire: after a confirmation, sells extra copies of armor and shields, and weapons beyond two of each. The most upgraded copies and equipped items are kept
 - All shop prices reduced to 10%, except for lifegems. Items sold more than 10 times by one merchant never resell for more than they cost

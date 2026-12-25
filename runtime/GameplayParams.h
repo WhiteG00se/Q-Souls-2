@@ -87,7 +87,7 @@ static int blockClass(unsigned id)
 
 static BOOL applyBlocking(BYTE *data, size_t size)
 {
-    static const struct { float physical, low, high; } classes[] = {{70,40,44}, {85,50,55}, {88,60,66}, {91,70,77}};
+    static const struct { float physical, low, high; } classes[] = {{70,50,55}, {85,60,66}, {88,70,77}, {91,80,88}};
     ParamTable table;
     unsigned id;
     if (!openParam(&table, data, size, "WEAPON_REINFORCE_PARAM")) return FALSE;
