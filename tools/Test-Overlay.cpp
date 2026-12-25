@@ -51,7 +51,11 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     swprintf(folder,MAX_PATH,L"%ls\\.local",temporary);
     CreateDirectoryW(folder,nullptr);
     void *present=(*reinterpret_cast<void ***>(chain.p))[8];
+    wchar_t ini[MAX_PATH];
+    swprintf(ini,MAX_PATH,L"%ls\\quality.ini",folder);
+    WritePrivateProfileStringW(L"Quality",L"Durability Rework",nullptr,ini);
     REQUIRE(!initializeQuality(temporary,image));
+    REQUIRE(!durabilityRework);
     REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9 && image[0x66c23]==0xe9);
     // Replace native calls: the test never executes game code.
     static BYTE game[0xb0], data[0xc8], status[0x70], events[0x28], eventFlags[1];
@@ -102,11 +106,14 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         REQUIRE(choice.index==choice.initial);
         for (int j=0;j<25;++j) REQUIRE(input(0,4));
         REQUIRE(choice.index==0);
+        if (choice.values==switches) REQUIRE(!durabilityRework);
         for (int j=0;j<25;++j) REQUIRE(input(0,8));
         REQUIRE(choice.index==choice.count-1 && !saveError);
+        if (choice.values==switches) REQUIRE(renderer.draw(chain.p,true)==S_OK);
         REQUIRE((int)GetPrivateProfileIntW(L"Quality",choice.key,0,qualityPath)==choice.value());
         REQUIRE(input(0,2));
     }
+    REQUIRE(durabilityRework==1);
     REQUIRE(row==cycleRow && input(0,4) && cycle==1 && !ngPlus);
     REQUIRE(input(0,8) && cycle==2 && ngPlus && !ngPlus2);
     REQUIRE(input(0,8) && cycle==3 && ngPlus && ngPlus2);

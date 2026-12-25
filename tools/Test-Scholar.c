@@ -453,6 +453,16 @@ static int play(void *system, int index, void *sound, BOOL paused, void **channe
 static int gain(void *channel, float volume) { (void)channel; volumePercent=(int)(volume*100); return 0; }
 static int pauseTheme(void *channel, BOOL paused) { (void)channel; return paused; }
 
+static int wearCount;
+static void recordWear(void *owner,int type,float amount)
+{
+    if (!owner && type==2 && amount==3.f) ++wearCount;
+}
+static void recordSingleWear(void *owner,int type,int slot,float amount)
+{
+    if (slot==1) recordWear(owner,type,amount);
+}
+
 int wmain(int argc, wchar_t **argv)
 {
     CHECK(argc == 4);
@@ -499,7 +509,19 @@ int wmain(int argc, wchar_t **argv)
     CHECK(installEldenRing(image, NULL) && eldenRingLayout(image) && !hookEldenRingPad());
     SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
+    singleWear=recordSingleWear;
+    groupWear=recordWear;
+    for (int enabled=0;enabled<=1;++enabled) {
+        InterlockedExchange(&durabilityRework,enabled);
+        onSingleWear(NULL,2,1,3.f);
+        onGroupWear(NULL,2,3.f);
+        CHECK(wearCount==2);
+    }
+    CHECK(hitCost(3250000)*20==500 && !hitCost(3251000) && !hitCost(123));
+    CHECK(acidFloor(5,-2)==1 && acidFloor(2,1.5f)==1.5f && acidFloor(0,0)==0);
+    CHECK(acidFloor(0.5f,0)==0.5f && acidFloor(0,12)==12);
     CHECK(installPresentation(image));
+    CHECK(!matchCalls(image,durabilityCalls,ARRAYSIZE(durabilityCalls)));
     CHECK(!testBindingRing(image));
     CHECK(!levelLayout(image) && !bonfireTorchLayout(image, base) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));

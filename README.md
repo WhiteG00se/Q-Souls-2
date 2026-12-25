@@ -32,5 +32,6 @@
 - Fall damage never exceeds 5% of max HP; bottomless pits still kill
 - Normal enemies respawn infinitely (no 12-kill despawn limit)
 - Lighting a torch at a bonfire is moved into the bonfire menu (between Q Souls and Burn); standing bonfire torch prompts are disabled
+- Durability Rework in Q Souls (off by default) removes normal hit and block wear. Acid stops at 1. Special attacks and sacrifice rings keep their costs. Santier's Spear loses 25 durability per hit (20 hits from full).
 - Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
 - FPS timing fixes: [DS2 FPS Unlock by zofrea1](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar), [MIT license](third_party/ds2-fps-unlock/LICENSE).

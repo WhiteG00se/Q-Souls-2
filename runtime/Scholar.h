@@ -9,6 +9,7 @@
 #include "InfiniteRespawns.h"
 #include "Hollowing.h"
 #include "RiposteSpells.h"
+#include "Durability.h"
 #include "SellDuplicates.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
@@ -98,6 +99,8 @@ static const struct {
     void **original;
     void *handler;
 } scholarHooks[] = {
+    {0x10c9e98, 0x1f8060, (void **)&singleWear, onSingleWear},
+    {0x10c9ea0, 0x1f7f50, (void **)&groupWear, onGroupWear},
     {0x10ae170, 0x1d990, (void **)&updateList, onListUpdate},
     {0x10ae1a0, 0x1c1a0, (void **)&cancelList, onListCancel},
     {0x10ae200, 0x1d060, (void **)&leaveList, onListLeave},
@@ -115,7 +118,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !sellLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !sellLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
@@ -149,10 +152,12 @@ static BOOL installPresentation(BYTE *image)
     BYTE *riposteStubs = levelStubs + 16*ARRAYSIZE(levelCalls);
     BYTE *eldenRingStubs = riposteStubs + 16*ARRAYSIZE(riposteCalls);
     BYTE *torchStubs = eldenRingStubs + 16*ARRAYSIZE(eldenRingCalls);
-    BYTE *bindingStub = torchStubs + 16*ARRAYSIZE(torchCalls);
+    BYTE *wearStubs = torchStubs + 16*ARRAYSIZE(torchCalls);
+    BYTE *bindingStub = wearStubs + 16*ARRAYSIZE(durabilityCalls);
     if (!installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
         !installCalls(image, riposteStubs, riposteCalls, ARRAYSIZE(riposteCalls)) ||
         !installCalls(image, torchStubs, torchCalls, ARRAYSIZE(torchCalls)) ||
+        !installCalls(image, wearStubs, durabilityCalls, ARRAYSIZE(durabilityCalls)) ||
         !installEldenRing(image, eldenRingStubs) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));

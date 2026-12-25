@@ -7,11 +7,14 @@
 
 extern "C" void sellDuplicates(void);
 
+extern "C" volatile LONG durabilityRework;
+
 namespace {
 constexpr int rates[] = {30,60,120};
 constexpr int angles[] = {40,44,48,52,56,60,64,68};
 constexpr int distances[] = {50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,225,250,275,300};
 constexpr int damageResolutions[] = {720,1080,1440,2160,2880,3240};
+constexpr int switches[] = {0,1};
 struct Option {
     const wchar_t *key;
     const int *values;
@@ -26,7 +29,8 @@ Option options[] = {
     {L"FPS",rates,ARRAYSIZE(rates),1,1},
     {L"FOV",angles,ARRAYSIZE(angles),2,2},
     {L"Camera Distance",distances,ARRAYSIZE(distances),5,5},
-    {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0}
+    {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0},
+    {L"Durability Rework",switches,ARRAYSIZE(switches),0,0}
 };
 constexpr int optionCount = ARRAYSIZE(options);
 // The New Game cycle belongs to the character, so its row follows the saved options.
@@ -99,6 +103,7 @@ __attribute__((naked)) void scaleEnemyDamage()
 
 void applySettings()
 {
+    InterlockedExchange(&durabilityRework,options[4].value());
     cameraFov=options[1].value()*0.01745329252f;
     cameraScale=options[2].value()/100.f;
     damageScale=options[3].value()/720.f;
@@ -132,7 +137,7 @@ BOOL drawRow(HDC dc, int width, int height, int index, const wchar_t *name, cons
            DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
 }
 
-int panelHeight(int height) { return height*(confirming ? 21 : 25); }
+int panelHeight(int height) { return height*(confirming ? 21 : 14+3*rowCount); }
 
 BOOL drawConfirm(HDC dc, int width, int height)
 {
@@ -176,7 +181,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     for (int i=0;i<optionCount;++i) {
         auto &choice=options[i];
         const wchar_t *unit = i==1 ? L"\xb0" : i==2 ? L"%" : i==3 ? L"p" : L"";
-        swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,
+        if (choice.values==switches) wcscpy(value,choice.value() ? L"< On >" : L"< Off (default) >");
+        else swprintf(value,ARRAYSIZE(value),L"< %d%ls%ls >",choice.value(),unit,
                  choice.index==choice.initial?L" (default)":L"");
         const wchar_t *name = i==1 ? L"FOV (Y axis)" : i==3 ? L"Damage number size" : choice.key;
         drawn=drawRow(dc,width,height,i,name,value) && drawn;
@@ -185,10 +191,14 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     else wcscpy(value,shownCycle ? L"< NG >" : L"< - >");
     drawn=drawRow(dc,width,height,cycleRow,L"New Game",value) && drawn;
     const wchar_t *status = saveError ? L"Could not save settings" :
+        row<optionCount && options[row].values==switches ?
+            L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
+            L"Special attacks still cost durability. Protection rings still break on death. "
+            L"Santier's Spear breaks in 20 hits from full durability." :
         row==cycleRow ? L"Reload the area to fully apply." : nullptr;
     if (status) {
         SetTextColor(dc,RGB(255,255,255));
-        RECT statusBox={height*3,height*(6+3*rowCount),width-height*3,height*24};
+        RECT statusBox={height*3,height*(6+3*rowCount),width-height*3,panelHeight(height)-height};
         drawn=DrawTextW(dc,status,-1,&statusBox,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0 && drawn;
     }
     return drawn;
