@@ -42,6 +42,9 @@ static int testQualityRow(void)
     CHECK(!cancelled && !qualityInput(group,0,back));
     onListCancel(group);
     CHECK(cancelled==1);
+    *(const wchar_t **)(item+0x10)=torchLabel(scholarLanguage());
+    onListConfirm(group,2);
+    CHECK(forwarded==2 && cancelled==1);
     *(const wchar_t **)(item+0x10)=qualityLabel;
     onListConfirm(group,2);
     closeQuality(group);
@@ -59,7 +62,11 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
         CHECK(address >= base && address-base < 0x1588140);
         CHECK(!wcscmp((wchar_t *)(image + (address-base)), languages[i]));
         CHECK(*levelTitle(i));
+        CHECK(*torchLabel(i));
     }
+    CHECK(!wcscmp(torchLabel(1), L"Light Torch"));
+    CHECK(!wcscmp(torchLabel(3), L"Fackel anzünden"));
+    CHECK(!wcscmp(torchLabel(99), torchLabel(1)));
     CHECK(!wcscmp(levelTitle(1), L"Level Up & Respec"));
     CHECK(!wcscmp(levelTitle(3), L"Levelaufstieg & Neuverteilung"));
     CHECK(!wcscmp(levelTitle(99), levelTitle(1)));
@@ -494,8 +501,9 @@ int wmain(int argc, wchar_t **argv)
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     CHECK(installPresentation(image));
     CHECK(!testBindingRing(image));
-    CHECK(!levelLayout(image) && !eldenRingLayout(image) && !riposteLayout(image));
+    CHECK(!levelLayout(image) && !bonfireTorchLayout(image, base) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
+    CHECK(!testInstalledCalls(image, torchCalls, ARRAYSIZE(torchCalls)));
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
     CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
     CHECK(!testEldenRingPad() && !testEldenRing(image));

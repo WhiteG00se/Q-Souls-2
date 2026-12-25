@@ -53,6 +53,22 @@ static void *testAllocate(size_t size, size_t alignment, void *heap)
 }
 static void testReference(int *references) { ++*references; }
 static void *testSellScreen(void *group, BYTE *arguments) { return group == sellStatus ? arguments + 0x108 : NULL; }
+static BYTE torchAllowed;
+static int torchVisible, torchEquipCalls, torchEquipHand;
+static BYTE testCanLightTorch(BYTE *player) { return player ? torchAllowed : 0; }
+static void *testSetRowVisible(void *menu, BYTE visible) { torchVisible = visible; return menu; }
+static void testEquipTorch(BYTE *player, int hand)
+{
+    if (!player) abort();
+    ++torchEquipCalls;
+    torchEquipHand = hand;
+}
+static BYTE *resolvedObject, *fakeMapObjClass;
+static BYTE *testResolveHandle(BYTE *handle) { return handle ? resolvedObject : NULL; }
+static BYTE *testMapObjClass(void) { return fakeMapObjClass; }
+static BYTE *testObjectClass(void *obj) { return *(BYTE **)((BYTE *)obj + 8); }
+static int actionUpdateCalls;
+static void testNativeActionUpdate(BYTE *button) { if (button) ++actionUpdateCalls; }
 
 static int testSellRows(void)
 {
@@ -60,25 +76,74 @@ static int testSellRows(void)
     BonfireAction native = {.vtable = sellBag, .scene = scene}, *original = &native, *none = NULL;
     int menu;
     testJump(0x2b240, testAppend);
+    testJump(0x2c680, testSetRowVisible);
     testJump(0x46bd0, testHeap);
+    testJump(0x16e250, testCanLightTorch);
+    testJump(0x34f300, testEquipTorch);
     testJump(0x833320, testAllocate);
     testJump(0x833650, testReference);
     testJump(0xae920, testSellScreen);
     *(DWORD *)(scholarBase + 0x1616cb8) = 3;
-    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 5);
+    torchAllowed = 1;
+    torchVisible = -1;
+    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 6 && torchVisible == 1);
     CHECK(rowLabels[0] == levelTitle(3) && rowActions[0]->invoke == openLevel);
     CHECK(!wcscmp(rowLabels[1], L"Attune spells") && rowActions[1] == &native);
     CHECK(rowLabels[2] == sellText(3)->duplicates && !rowActions[2] && rowLabels[4] == qualityLabel && !rowActions[4]);
+    CHECK(rowLabels[5] == torchLabel(3) && !rowActions[5]);
     CHECK(!wcscmp(rowLabels[3], L"Gegenstände verkaufen") && rowActions[3]->invoke == openSell);
     CHECK(rowActions[3]->scene == scene && rowActions[3]->vtable == sellBag && rowActions[3]->references == 1);
     rowCount = 0;
-    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 3 && newActionCount == 2);
+    torchAllowed = 0;
+    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 4 && newActionCount == 2 && torchVisible == 0);
     CHECK(bonfireGroup(scene, newActions, SellSubmenu) == scene + 0x300); // The item box's layout pair
     for (unsigned i = 0; i < 12; ++i) {
         const SellText *text = sellText(i);
         CHECK(*text->items && *text->duplicates && *text->question && *text->yes && *text->no);
     }
     CHECK(sellText(99) == sellText(1));
+    // Test lighting the player's torch and filtering only bonfire standing torch prompts.
+    static _Alignas(8) BYTE torchState[0x6e0] = {0};
+    BYTE *player = *(BYTE **)(*(BYTE **)(scholarBase + 0x16148f0) + 0xd0);
+    *(BYTE **)(player + 0xb8) = torchState;
+    torchAllowed = 0;
+    CHECK(!lightPlayerTorch() && !torchEquipCalls && !*(WORD *)(torchState + 0x6d5));
+    torchAllowed = 1;
+    torchEquipHand = -1;
+    CHECK(lightPlayerTorch() && torchEquipCalls == 1 && torchEquipHand == 0 && *(WORD *)(torchState + 0x6d5) == 0x0101);
+    testJump(0x17b830, testResolveHandle);
+    testJump(0x3baa40, testMapObjClass);
+    testJump(BonfireActionUpdateTarget, testNativeActionUpdate);
+    static void *objVtable[4] = {NULL, NULL, NULL, (void *)testObjectClass};
+    static _Alignas(8) BYTE mapCls[16] = {0}, subCls[16] = {0}, otherCls[16] = {0};
+    *(BYTE **)(subCls + 8) = mapCls;
+    fakeMapObjClass = mapCls;
+    static _Alignas(8) BYTE mapObj[0x20] = {0}, bonfireComp[0x18] = {0}, sconceComp[0x18] = {0};
+    *(void **)mapObj = objVtable;
+    *(BYTE **)(mapObj + 8) = subCls;
+    *(void **)bonfireComp = scholarBase + 0x10c5848;
+    *(void **)sconceComp = scholarBase + 0x10c6128;
+    resolvedObject = mapObj;
+    _Alignas(8) BYTE button[0xa0] = {0};
+    // Standing bonfire "Light torch" prompt is blocked.
+    *(DWORD *)(button + 0x8c) = ActionTypeLightTorch;
+    *(BYTE **)(mapObj + 0x18) = bonfireComp;
+    updateActionButton(button);
+    CHECK(actionUpdateCalls == 0);
+    // Standing sconce "Light torch" prompt still runs.
+    *(BYTE **)(mapObj + 0x18) = sconceComp;
+    updateActionButton(button);
+    CHECK(actionUpdateCalls == 1);
+    // Non-torch bonfire prompts (e.g. Rest at bonfire) still run.
+    *(BYTE **)(mapObj + 0x18) = bonfireComp;
+    *(DWORD *)(button + 0x8c) = 0x0d;
+    updateActionButton(button);
+    CHECK(actionUpdateCalls == 2);
+    // Non-MapObj entities with 0x1c still run.
+    *(DWORD *)(button + 0x8c) = ActionTypeLightTorch;
+    *(BYTE **)(mapObj + 8) = otherCls;
+    updateActionButton(button);
+    CHECK(actionUpdateCalls == 3);
     return 0;
 }
 

@@ -291,7 +291,10 @@ static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const
     append(menu, label, &action); // consumes the reference
 }
 
-// The bonfire list has room for 11 rows: up to six native ones and these four.
+static const wchar_t *torchLabel(unsigned language);
+static BOOL canLightTorch(void);
+
+// The bonfire list has room for 11 rows: up to six native ones and these five.
 static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
 {
     AppendRow append = (AppendRow)(scholarBase + 0x2b240);
@@ -308,7 +311,9 @@ static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
     BonfireAction *none = NULL;
     append(menu, text->duplicates, &none);
     addSubmenu(append, menu, text->items, native, openSell);
-    return append(menu, qualityLabel, &none);
+    append(menu, qualityLabel, &none);
+    append(menu, torchLabel(scholarLanguage()), &none);
+    return NATIVE(0x2c680, void *, void *, BYTE)(menu, (BYTE)canLightTorch());
 }
 #undef NATIVE
 

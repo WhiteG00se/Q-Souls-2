@@ -31,5 +31,6 @@
 - Hollowing max HP loss caps 50% => 20%. While Ring of Binding is equipped: no max HP loss
 - Fall damage never exceeds 5% of max HP; bottomless pits still kill
 - Normal enemies respawn infinitely (no 12-kill despawn limit)
+- Lighting a torch at a bonfire is moved into the bonfire menu (between Q Souls and Burn); standing bonfire torch prompts are disabled
 - Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
 - FPS timing fixes: [DS2 FPS Unlock by zofrea1](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar), [MIT license](third_party/ds2-fps-unlock/LICENSE).
