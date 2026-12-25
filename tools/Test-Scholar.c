@@ -391,6 +391,30 @@ static int testFallDamage(BYTE *image)
     return 0;
 }
 
+static int testInfiniteRespawns(BYTE *image)
+{
+    BYTE before[ARRAYSIZE(respawnPatches)][32];
+    CHECK(infiniteRespawnsLayout(image));
+    for (size_t i = 0; i < ARRAYSIZE(respawnPatches); ++i) {
+        const RespawnPatch *p = &respawnPatches[i];
+        memcpy(before[i], image + p->site, p->length);
+        BYTE *jump = image + p->site + p->jumpOffset;
+        BYTE *target = jump + 2 + (signed char)jump[1];
+        if (i == 0) CHECK(!memcmp(target, "\x48\x8b\xb4\x24\x80\x00\x00\x00", 8));
+        else if (i < 3) CHECK(!memcmp(target, "\xb0\x01\x48\x83\xc4\x20\x5b\xc3", 8));
+        else CHECK(!memcmp(target, "\x32\xc0\x48\x83\xc4\x20\x5b\xc3", 8));
+    }
+    CHECK(enableInfiniteRespawns(image) && !infiniteRespawnsLayout(image));
+    for (size_t i = 0; i < ARRAYSIZE(respawnPatches); ++i) {
+        const RespawnPatch *p = &respawnPatches[i];
+        BYTE *site = image + p->site;
+        CHECK(site[p->jumpOffset] == 0xeb);
+        before[i][p->jumpOffset] = 0xeb;
+        CHECK(!memcmp(site, before[i], p->length));
+    }
+    return 0;
+}
+
 static void dummy(void *state) { (void)state; }
 static int releases, volumePercent;
 static BOOL nativeMuted;
@@ -463,6 +487,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testQualityRow());
     CHECK(*factory==oldFactory && *device==oldDevice);
     CHECK(!testFallDamage(image));
+    CHECK(!testInfiniteRespawns(image));
     SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"0");
     CHECK(installEldenRing(image, NULL) && eldenRingLayout(image) && !hookEldenRingPad());
     SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
@@ -514,6 +539,6 @@ int wmain(int argc, wchar_t **argv)
     nativeMuted = TRUE; level=1;
     onMain(NULL); CHECK(!updateTitleMusic(state) && volumePercent==0);
     onLeave(NULL); CHECK(!updateTitleMusic(state) && nativeMuted);
-    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, hollowing HP, riposte spells, selling, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
+    puts("PASS: Scholar layout, respec, FMOD import, logo, version, class rows, healing, blocking, fall damage, infinite respawns, hollowing HP, riposte spells, selling, Elden Ring inputs, title audio, state transitions, FPS hooks, settings and camera.");
     return 0;
 }

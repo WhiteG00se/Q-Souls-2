@@ -5,6 +5,7 @@
 #include "Respec.h"
 #include "EldenRingInput.h"
 #include "FallDamage.h"
+#include "InfiniteRespawns.h"
 #include "Hollowing.h"
 #include "RiposteSpells.h"
 #include "SellDuplicates.h"
@@ -108,7 +109,7 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
+    if (size < 0x1616cbc || !levelLayout(image) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
         !sellLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
@@ -166,7 +167,7 @@ static DWORD initializeScholar(const wchar_t *root)
     if (error) return error;
     error = initializeQuality(root, image);
     if (error) return error;
-    if (!installPresentation(image) || !capFallDamage(image)) return ERROR_WRITE_FAULT;
+    if (!installPresentation(image) || !capFallDamage(image) || !enableInfiniteRespawns(image)) return ERROR_WRITE_FAULT;
     eventUpdate = *update;
     if (!replaceImport(update, updateTitleMusic)) return ERROR_WRITE_FAULT;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i) {
