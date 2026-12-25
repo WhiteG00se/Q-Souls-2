@@ -18,6 +18,9 @@ _Static_assert(offsetof(LevelDraft, vessel) == 0x100, "Scholar level draft");
 
 enum { RespecMinimum = 5 };
 
+volatile LONG levelCap; // Set in the Q Souls menu; 0 means no cap.
+static const LevelDraft *loweredDraft; // Set while the Level Cap lowers the character.
+
 static BYTE canLower(LevelDraft *d, unsigned stat)
 {
     if (stat >= 9) return 0;
@@ -44,7 +47,8 @@ static BYTE canBuy(LevelDraft *d)
 {
     // Native undo refunds pending purchases first. Once those are gone,
     // a decrease leaves a free point that must be spent before buying.
-    return !d->available && d->remaining >= d->price && d->target < 1000;
+    int limit = d->vessel || !levelCap ? 1000 : levelCap;
+    return !d->available && d->remaining >= d->price && d->target < limit;
 }
 
 static int levelChanged(LevelDraft *d)
@@ -57,6 +61,7 @@ static int levelChanged(LevelDraft *d)
 
 static BYTE validLevel(LevelDraft *d)
 {
+    if (d == loweredDraft) return 1;
     if (d->vessel || d->bought)
         return NATIVE(0x1fbd70, BYTE, LevelDraft *)(d);
     // Native validation requires a purchase. For a free redistribution,

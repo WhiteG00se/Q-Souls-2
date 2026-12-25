@@ -5,6 +5,7 @@ void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-EldenRing.h"
 #include "Test-RiposteSpells.h"
 #include "Test-SellDuplicates.h"
+#include "Test-LowerLevel.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
@@ -529,7 +530,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
     CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
-    CHECK(!testLevelCursor() && !testLevel());
+    CHECK(!testLevelCursor() && !testLevel() && !testLowerLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
     CHECK(image[0xf3124d]==0xff && image[0xf3124e]==0x15);
     DWORD disp;

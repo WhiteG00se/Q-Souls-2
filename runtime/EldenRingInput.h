@@ -146,6 +146,27 @@ static DWORD WINAPI eldenRingPad(DWORD user, XINPUT_STATE *state)
     return result;
 }
 
+// Shoulder and Page keys for large steps in the Q Souls menu: -1 down, 1 up.
+// Read here because the menu input that Scholar passes on doesn't identify them.
+int pageDirection(void)
+{
+    static void **slot;
+    DWORD process = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &process);
+    if (process != GetCurrentProcessId()) return 0;
+    BOOL down = GetAsyncKeyState(VK_NEXT) < 0, up = GetAsyncKeyState(VK_PRIOR) < 0;
+    if (!slot) slot = findImport("xinput1_3.dll", MAKEINTRESOURCEA(2));
+    DWORD (WINAPI *read)(DWORD, XINPUT_STATE *) = readPad;
+    if (!read && slot) read = *slot;
+    for (DWORD user = 0; read && user < XUSER_MAX_COUNT; ++user) {
+        XINPUT_STATE state;
+        if (read(user, &state)) continue;
+        down |= !!(state.Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER);
+        up |= !!(state.Gamepad.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    }
+    return up - down;
+}
+
 static BOOL installEldenRing(BYTE *image, BYTE *stubs)
 {
     return !eldenRingInputs() || installCalls(image, stubs, eldenRingCalls, ARRAYSIZE(eldenRingCalls));

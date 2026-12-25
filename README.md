@@ -33,5 +33,6 @@
 - Normal enemies respawn infinitely (no 12-kill despawn limit)
 - Lighting a torch at a bonfire is moved into the bonfire menu (between Q Souls and Burn); standing bonfire torch prompts are disabled
 - Durability Rework in Q Souls (off by default) removes normal hit and block wear. Acid stops at 1. Special attacks and sacrifice rings keep their costs. Santier's Spear loses 25 durability per hit (20 hits from full).
-- Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
+- Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size, Level Cap and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
+- Level Cap in Q Souls (default 100): steps of 5, or 100 with LB / RB or Page Down / Up, up to "None" (the game ends at SL 838). Confirm to apply. If your level is above it, you are asked first, then lowered and refunded the souls
 - FPS timing fixes: [DS2 FPS Unlock by zofrea1](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar), [MIT license](third_party/ds2-fps-unlock/LICENSE).

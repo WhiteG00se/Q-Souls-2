@@ -3,6 +3,7 @@
 #include "StartingClasses.h"
 #include "TitleMusic.h"
 #include "Respec.h"
+#include "LowerLevel.h"
 #include "BonfireTorch.h"
 #include "EldenRingInput.h"
 #include "FallDamage.h"
@@ -117,7 +118,7 @@ static const struct {
 
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
-    if (size < 0x1616cbc || !levelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
+    if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
         !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !sellLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;

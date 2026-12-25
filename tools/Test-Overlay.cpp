@@ -2,6 +2,17 @@
 static int sales;
 extern "C" void countSale(void) { ++sales; }
 #define sellDuplicates countSale
+static int testPlayerLevel=120, lowerings, page, refund=5000;
+extern "C" int testLevel(void) { return testPlayerLevel; }
+extern "C" int testLower(int cap, int apply)
+{
+    if (apply && refund>=0) { testPlayerLevel=cap; ++lowerings; }
+    return refund;
+}
+extern "C" int testPage(void) { return page; }
+#define playerLevel testLevel
+#define lowerLevel testLower
+#define pageDirection testPage
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
@@ -54,6 +65,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     wchar_t ini[MAX_PATH];
     swprintf(ini,MAX_PATH,L"%ls\\quality.ini",folder);
     WritePrivateProfileStringW(L"Quality",L"Durability Rework",nullptr,ini);
+    WritePrivateProfileStringW(L"Quality",L"Level Cap",nullptr,ini);
     REQUIRE(!initializeQuality(temporary,image));
     REQUIRE(!durabilityRework);
     REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9 && image[0x66c23]==0xe9);
@@ -114,6 +126,30 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         REQUIRE(input(0,2));
     }
     REQUIRE(durabilityRework==1);
+    // The level cap only takes effect once confirmed.
+    auto turnPage=[&](int direction) { page=0; input(0,0); page=direction; return input(0,0) && input(0,0); };
+    auto savedCap=[&]() { return (int)GetPrivateProfileIntW(L"Quality",L"Level Cap",-1,qualityPath); };
+    REQUIRE(row==capRow && levelCap==100 && editedCap==100);
+    REQUIRE(input(0,8) && turnPage(1) && editedCap==205 && levelCap==100 && savedCap()==-1);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(input(0,1) && input(0,2) && row==capRow && editedCap==100);
+    REQUIRE(turnPage(1) && confirmQuality(image) && !confirming && levelCap==200 && savedCap()==200);
+    REQUIRE(turnPage(-1) && confirmQuality(image) && confirming==&lowerText && row==AnswerNo && levelCap==200);
+    REQUIRE(wcsstr(lowerQuestion,L"from 120 to 100") && offeredSouls==5000 && renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(confirmQuality(image) && !confirming && qualityOwner && row==capRow && editedCap==100 && levelCap==200);
+    REQUIRE(confirmQuality(image) && confirming && input(0,2) && cancelQuality(image) && input(0x200,0));
+    REQUIRE(!confirming && qualityOwner && !lowerings && levelCap==200);
+    REQUIRE(confirmQuality(image) && input(0,2));
+    refund=-1;
+    REQUIRE(confirmQuality(image) && !confirming && saveError && !lowerings && levelCap==200 && savedCap()==200);
+    refund=5000;
+    REQUIRE(confirmQuality(image) && input(0,2) && confirmQuality(image) && qualityOwner && !confirming && !saveError);
+    REQUIRE(lowerings==1 && testPlayerLevel==100 && levelCap==100 && savedCap()==100 && !sales);
+    for (int i=0;i<8;++i) REQUIRE(turnPage(1));
+    REQUIRE(!editedCap && confirmQuality(image) && !levelCap && savedCap()==0 && renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(input(0,4) && editedCap==835);
+    promptClosed=0; page=0;
+    REQUIRE(input(0,2) && editedCap==0);
     REQUIRE(row==cycleRow && input(0,4) && cycle==1 && !ngPlus);
     REQUIRE(input(0,8) && cycle==2 && ngPlus && !ngPlus2);
     REQUIRE(input(0,8) && cycle==3 && ngPlus && ngPlus2);

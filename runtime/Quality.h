@@ -4,10 +4,15 @@
 #include "../third_party/ds2-fps-unlock/src/patches.h"
 #include "NewGameCycle.h"
 #include "SellText.h"
+#include "LevelCap.h"
 
 extern "C" void sellDuplicates(void);
 
-extern "C" volatile LONG durabilityRework;
+extern "C" int playerLevel(void);
+extern "C" int lowerLevel(int cap, BOOL apply);
+extern "C" int pageDirection(void);
+
+extern "C" volatile LONG durabilityRework, levelCap;
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -34,7 +39,12 @@ Option options[] = {
 };
 constexpr int optionCount = ARRAYSIZE(options);
 // The New Game cycle belongs to the character, so its row follows the saved options.
-constexpr int cycleRow = optionCount, rowCount = optionCount+1;
+constexpr int capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
+constexpr int highestLevel = 838;
+int editedCap; // Only takes effect once confirmed.
+ULONGLONG promptClosed;
+wchar_t lowerQuestion[256];
+const SellText lowerText = {nullptr,L"Level Cap",lowerQuestion,L"Souls",L"Yes",L"No"};
 wchar_t qualityPath[MAX_PATH];
 InlineHook distanceHook, fovHook, enemyDamageHook;
 void *textFieldVtable;
@@ -109,8 +119,63 @@ void applySettings()
     damageScale=options[3].value()/720.f;
 }
 
+bool saveSetting(const wchar_t *key, int number)
+{
+    wchar_t value[16];
+    swprintf(value,ARRAYSIZE(value),L"%d",number);
+    saveError=!WritePrivateProfileStringW(L"Quality",key,value,qualityPath);
+    return !saveError;
+}
+
+void moveCap(int change)
+{
+    editedCap=nextLevelCap(editedCap,change,highestLevel);
+    saveError=false;
+    ++revision;
+}
+
+bool applyCap()
+{
+    if (!saveSetting(L"Level Cap",editedCap)) return false;
+    InterlockedExchange(&levelCap,editedCap);
+    return true;
+}
+
+void confirmCap()
+{
+    int level=playerLevel(), souls;
+    ++revision;
+    if (!editedCap || level<=editedCap) {
+        applyCap();
+        return;
+    }
+    souls=lowerLevel(editedCap,FALSE);
+    saveError=souls<0;
+    if (saveError) return;
+    swprintf(lowerQuestion,ARRAYSIZE(lowerQuestion),
+        L"This lowers your Soul Level from %d to %d.\nThe points are taken from your highest stats.\n"
+        L"You can redistribute them for free\nwith Level Up & Respec.\nYou can't hold more than 999,999,999 souls.",level,editedCap);
+    confirming=&lowerText;
+    offeredSouls=souls;
+    row=AnswerNo;
+}
+
+void closePanel()
+{
+    if (confirming==&lowerText) { // Back to the settings, with the cap still to be applied
+        confirming=nullptr;
+        row=capRow;
+        promptClosed=GetTickCount64();
+        ++revision;
+    } else if (GetTickCount64()-promptClosed>150) qualityOwner=nullptr; // One press can arrive as a button and a list event.
+}
+
 void adjust(int delta)
 {
+    if (row==capRow) {
+        moveCap(delta*LevelCapStep);
+        return;
+    }
     if (row==cycleRow) {
         moveCycle(delta);
         ++revision;
@@ -121,9 +186,7 @@ void adjust(int delta)
     if (next<0 || next>=choice.count) return;
     choice.index=next;
     applySettings();
-    wchar_t value[16];
-    swprintf(value,ARRAYSIZE(value),L"%d",choice.value());
-    saveError=!WritePrivateProfileStringW(L"Quality",choice.key,value,qualityPath);
+    saveSetting(choice.key,choice.value());
     ++revision;
 }
 
@@ -187,6 +250,9 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         const wchar_t *name = i==1 ? L"FOV (Y axis)" : i==3 ? L"Damage number size" : choice.key;
         drawn=drawRow(dc,width,height,i,name,value) && drawn;
     }
+    if (editedCap) swprintf(value,ARRAYSIZE(value),L"< %d%ls >",editedCap,editedCap==LevelCapDefault?L" (default)":L"");
+    else wcscpy(value,L"< None >");
+    drawn=drawRow(dc,width,height,capRow,L"Level Cap",value) && drawn;
     if (shownCycle>1) swprintf(value,ARRAYSIZE(value),L"< NG+%d >",shownCycle-1);
     else wcscpy(value,shownCycle ? L"< NG >" : L"< - >");
     drawn=drawRow(dc,width,height,cycleRow,L"New Game",value) && drawn;
@@ -195,6 +261,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
             L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
             L"Special attacks still cost durability. Protection rings still break on death. "
             L"Santier's Spear breaks in 20 hits from full durability." :
+        row==capRow ? editedCap!=levelCap ? L"Not active yet. Confirm to apply." :
+            L"LB / RB or Page Down / Up change it by 100. The highest possible Soul Level is 838." :
         row==cycleRow ? L"Reload the area to fully apply." : nullptr;
     if (status) {
         SetTextColor(dc,RGB(255,255,255));
@@ -212,6 +280,7 @@ extern "C" void openQuality(void *group)
     qualityOwner=group;
     confirming=nullptr;
     row=0;
+    editedCap=levelCap;
     shownCycle=readCycle(cycleCounter());
     ++revision;
 }
@@ -237,9 +306,19 @@ extern "C" BOOL confirmQuality(void *group)
     Lock guard(&renderLock);
     if (qualityOwner!=group) return FALSE;
     if (confirming) {
-        qualityOwner=nullptr;
-        if (row==AnswerYes) sellDuplicates();
-    }
+        bool lower=confirming==&lowerText, yes=row==AnswerYes;
+        closePanel();
+        if (yes && !lower) sellDuplicates();
+        if (yes && lower) {
+            int previous=levelCap, chosen=editedCap;
+            if (applyCap() && lowerLevel(chosen,TRUE)<0) {
+                editedCap=previous;
+                applyCap(); // The level stayed, so the old cap does too.
+                editedCap=chosen;
+                saveError=true;
+            }
+        }
+    } else if (row==capRow) confirmCap();
     return TRUE;
 }
 
@@ -247,7 +326,7 @@ extern "C" BOOL cancelQuality(void *group)
 {
     Lock guard(&renderLock);
     if (qualityOwner!=group) return FALSE;
-    qualityOwner=nullptr;
+    closePanel();
     return TRUE;
 }
 
@@ -258,11 +337,16 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     if (inactive) return TRUE;
     DWORD directions=buttons[0]|buttons[1];
     int rows=confirming ? AnswerCount : rowCount;
-    if (buttons[0] & 0x200) qualityOwner=nullptr;
+    static int lastPage;
+    int page=!confirming && row==capRow ? pageDirection() : 0;
+    if (buttons[0] & 0x200) closePanel();
     else if (directions & 3) {
         row=(row+((directions & 1)?rows-1:1))%rows;
+        if (!confirming) editedCap=levelCap;
         ++revision;
     } else if (!confirming && directions & 12) adjust((directions & 4)?-1:1);
+    else if (page && page!=lastPage) moveCap(page*LevelCapPage);
+    lastPage=page;
     return TRUE;
 }
 
@@ -271,6 +355,8 @@ extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
     if (swprintf(qualityPath,MAX_PATH,L"%ls\\.local\\quality.ini",root)<0) return ERROR_BUFFER_OVERFLOW;
     for (auto &choice:options)
         choice.select(GetPrivateProfileIntW(L"Quality",choice.key,choice.values[choice.initial],qualityPath));
+    int cap=GetPrivateProfileIntW(L"Quality",L"Level Cap",LevelCapDefault,qualityPath);
+    InterlockedExchange(&levelCap,cap<0 || cap>highestLevel ? LevelCapDefault : cap);
     applySettings();
     Settings settings;
     settings.fix_aspect=false;
