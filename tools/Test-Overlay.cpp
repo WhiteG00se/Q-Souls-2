@@ -151,19 +151,6 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     runMat(2160, 300.f);
     // Bottom edge: 3.0 * 24 + (300 - 48) = 324.
     REQUIRE(capturedMat[0]==3.f && capturedMat[5]==3.f && capturedMat[13]==252.f);
-    // Verify display-mode selection prefers matching refresh, then highest refresh, then default scaling.
-    displaymode::Candidate best = {};
-    displaymode::Candidate m60 = {5120, 2880, 32, 60, DMDFO_DEFAULT};
-    displaymode::Candidate m120 = {5120, 2880, 32, 120, DMDFO_DEFAULT};
-    displaymode::Candidate m144 = {5120, 2880, 32, 144, DMDFO_STRETCH};
-    displaymode::Candidate m144Def = {5120, 2880, 32, 144, DMDFO_DEFAULT};
-    displaymode::Candidate wrongRes = {3840, 2160, 32, 144, DMDFO_DEFAULT};
-    REQUIRE(!displaymode::isBetterMode(wrongRes, best, false, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m60, best, false, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m120, m60, true, 5120, 2880, 32, 120));
-    REQUIRE(!displaymode::isBetterMode(m144, m120, true, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m144, m120, true, 5120, 2880, 32, 165));
-    REQUIRE(displaymode::isBetterMode(m144Def, m144, true, 5120, 2880, 32, 165));
     REQUIRE(input(0x200,0) && !qualityOwner);
     REQUIRE(!input(0,0));
     // The sell question starts at No. Only a confirmed Yes sells.

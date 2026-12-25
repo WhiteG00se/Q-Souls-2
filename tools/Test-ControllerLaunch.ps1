@@ -8,11 +8,10 @@ Add-Type @"
 using System;
 public static class ExternalModLauncher {
     public static bool Fail;
-    public static string Helper, EldenRing, DsrFix, AppId;
+    public static string Helper, EldenRing, AppId;
     public static int Launch(string executable, string directory, string[] dlls) {
         Helper = Environment.GetEnvironmentVariable("QSOULS_CONTROLLER_HELPER");
         EldenRing = Environment.GetEnvironmentVariable("QSOULS_ELDEN_RING_INPUTS");
-        DsrFix = Environment.GetEnvironmentVariable("QSOULS_DSR_FIX");
         AppId = Environment.GetEnvironmentVariable("SteamAppId");
         if (Fail) throw new Exception("Fixture launch failure");
         return 123;
@@ -25,23 +24,22 @@ $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repository
 Assert (-not $errors) 'Launch script syntax errors.'
 $body = $ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] } | Select-Object -First 1
 $statements = $body.Body.Statements
-$selection = @($statements | Where-Object { $_.Extent.Text -match '^\$(controllerHelper|eldenRingInputs|dsrFix|helperSettingsPath)\s*=' -or $_.Extent.Text -match '^if \(Test-Path -LiteralPath \$helperSettingsPath' })
+$selection = @($statements | Where-Object { $_.Extent.Text -match '^\$(controllerHelper|eldenRingInputs|helperSettingsPath)\s*=' -or $_.Extent.Text -match '^if \(Test-Path -LiteralPath \$helperSettingsPath' })
 $previous = @($statements | Where-Object { $_.Extent.Text -match '^\$previous\w+\s*=' })
 $launch = $statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] -and $_.Extent.Text.Contains('[ExternalModLauncher]::Launch') }
-Assert ($selection.Count -eq 5 -and $previous.Count -eq 8 -and $launch) 'Launch script test sections not found.'
+Assert ($selection.Count -eq 4 -and $previous.Count -eq 7 -and $launch) 'Launch script test sections not found.'
 $repository = $temporary
 $gamePath = $temporary; $workingDirectory = $temporary; $dlls = @(); $useSeamless = $false; $SaveExtension = 'sl2'
-$names = @('SteamAppId', 'SteamGameId', 'QSOULS_SEAMLESS', 'QSOULS_SAVE_EXTENSION', 'QSOULS_SAVE_ROOT', 'QSOULS_CONTROLLER_HELPER', 'QSOULS_ELDEN_RING_INPUTS', 'QSOULS_DSR_FIX')
+$names = @('SteamAppId', 'SteamGameId', 'QSOULS_SEAMLESS', 'QSOULS_SAVE_EXTENSION', 'QSOULS_SAVE_ROOT', 'QSOULS_CONTROLLER_HELPER', 'QSOULS_ELDEN_RING_INPUTS')
 $original = @{}
 foreach ($name in $names) { $original[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, 'fixture-parent') }
 try {
     $cases = @(
-        @{ Xml = '<LauncherSettings/>'; Helper = '0'; DsrFix = '0' },
-        @{ Xml = '<LauncherSettings><ControllerHelper>false</ControllerHelper><DsrDownscalingFix>false</DsrDownscalingFix></LauncherSettings>'; Helper = '0'; DsrFix = '0' },
-        @{ Xml = '<LauncherSettings><ControllerHelper>true</ControllerHelper><DsrDownscalingFix>false</DsrDownscalingFix></LauncherSettings>'; Helper = '1'; DsrFix = '0' },
-        @{ Xml = '<LauncherSettings><ControllerHelper>false</ControllerHelper><DsrDownscalingFix>true</DsrDownscalingFix></LauncherSettings>'; Helper = '0'; DsrFix = '1' },
-        @{ Xml = '<LauncherSettings><EldenRingInputs>true</EldenRingInputs></LauncherSettings>'; Helper = '0'; DsrFix = '0' },
-        @{ Xml = '<LauncherSettings><EldenRingInputs>false</EldenRingInputs></LauncherSettings>'; Helper = '0'; DsrFix = '0'; EldenRing = '0' }
+        @{ Xml = '<LauncherSettings/>'; Helper = '0' },
+        @{ Xml = '<LauncherSettings><ControllerHelper>false</ControllerHelper></LauncherSettings>'; Helper = '0' },
+        @{ Xml = '<LauncherSettings><ControllerHelper>true</ControllerHelper></LauncherSettings>'; Helper = '1' },
+        @{ Xml = '<LauncherSettings><EldenRingInputs>true</EldenRingInputs></LauncherSettings>'; Helper = '0' },
+        @{ Xml = '<LauncherSettings><EldenRingInputs>false</EldenRingInputs></LauncherSettings>'; Helper = '0'; EldenRing = '0' }
     )
     foreach ($case in $cases) {
         [IO.File]::WriteAllText((Join-Path $temporary '.local\launcher.xml'), $case.Xml)
@@ -54,7 +52,7 @@ try {
             Assert ($failed -eq $failure) 'Unexpected fixture launch result.'
             $eldenRing = if ($case.EldenRing) { $case.EldenRing } else { '1' }
             Assert ([ExternalModLauncher]::EldenRing -eq $eldenRing) 'Elden Ring Inputs not propagated.'
-            Assert ([ExternalModLauncher]::Helper -eq $case.Helper -and [ExternalModLauncher]::DsrFix -eq $case.DsrFix -and [ExternalModLauncher]::AppId -eq '335300') 'Launch setting not propagated.'
+            Assert ([ExternalModLauncher]::Helper -eq $case.Helper -and [ExternalModLauncher]::AppId -eq '335300') 'Launch setting not propagated.'
             foreach ($name in $names) { Assert ([Environment]::GetEnvironmentVariable($name) -eq 'fixture-parent') "Parent environment not restored: $name" }
         }
     }

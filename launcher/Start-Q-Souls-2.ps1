@@ -66,13 +66,11 @@ try {
     else { Write-Host 'Mode: Q-Souls-2' }
     $controllerHelper = $false
     $eldenRingInputs = $true
-    $dsrFix = $false
     $helperSettingsPath = Join-Path $repository '.local\launcher.xml'
     if (Test-Path -LiteralPath $helperSettingsPath -PathType Leaf) {
         [xml]$helperSettings = Get-Content -LiteralPath $helperSettingsPath -Raw
         $controllerHelper = $helperSettings.LauncherSettings.ControllerHelper -eq 'true'
         $eldenRingInputs = $helperSettings.LauncherSettings.EldenRingInputs -ne 'false'
-        $dsrFix = $helperSettings.LauncherSettings.DsrDownscalingFix -eq 'true'
     }
     if (-not $SaveExtension) {
         $SaveExtension = 'sl2'
@@ -151,11 +149,9 @@ try {
     $previousSaveRoot = $env:QSOULS_SAVE_ROOT
     $previousControllerHelper = $env:QSOULS_CONTROLLER_HELPER
     $previousEldenRing = $env:QSOULS_ELDEN_RING_INPUTS
-    $previousDsrFix = $env:QSOULS_DSR_FIX
     try {
         $env:QSOULS_CONTROLLER_HELPER = if ($controllerHelper) { '1' } else { '0' }
         $env:QSOULS_ELDEN_RING_INPUTS = if ($eldenRingInputs) { '1' } else { '0' }
-        $env:QSOULS_DSR_FIX = if ($dsrFix) { '1' } else { '0' }
         $env:SteamAppId = '335300'
         $env:SteamGameId = '335300'
         $env:QSOULS_SEAMLESS = if ($useSeamless) { '1' } else { '0' }
@@ -172,7 +168,6 @@ try {
         $env:QSOULS_SAVE_ROOT = $previousSaveRoot
         $env:QSOULS_CONTROLLER_HELPER = $previousControllerHelper
         $env:QSOULS_ELDEN_RING_INPUTS = $previousEldenRing
-        $env:QSOULS_DSR_FIX = $previousDsrFix
     }
     exit 0
 }

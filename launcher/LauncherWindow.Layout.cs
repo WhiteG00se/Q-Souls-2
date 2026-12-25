@@ -196,8 +196,6 @@ public sealed partial class LauncherWindow
         saveGroup.Controls.Add(controllerHelper);
         eldenRingInputs.Text = "Elden Ring Inputs"; eldenRingInputs.AutoSize = true;
         saveGroup.Controls.Add(eldenRingInputs);
-        dsrDownscalingFix.Text = "Nvidia DSR Downscaling Fix"; dsrDownscalingFix.AutoSize = true;
-        saveGroup.Controls.Add(dsrDownscalingFix);
         var saveModes = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
         saveModes.Controls.Add(new Label { Text = "Savegame:", AutoSize = true, Margin = new Padding(0, 7, 12, 0) });
         sl2.Text = ".sl2"; co2.Text = ".co2"; custom.Text = "custom";
@@ -284,7 +282,6 @@ public sealed partial class LauncherWindow
         if (File.Exists(settingsPath)) using (var reader = File.OpenRead(settingsPath)) settings = (LauncherSettings)new XmlSerializer(typeof(LauncherSettings)).Deserialize(reader);
         controllerHelper.Checked = settings.ControllerHelper;
         eldenRingInputs.Checked = settings.EldenRingInputs;
-        dsrDownscalingFix.Checked = settings.DsrDownscalingFix;
         seamless.Checked = settings.Seamless && Installed();
         customExtension.Text = settings.CustomSaveExtension ?? "";
         if (settings.SaveMode == "co2") co2.Checked = true;
@@ -293,13 +290,12 @@ public sealed partial class LauncherWindow
         saveTimer.Tick += delegate { saveTimer.Stop(); StartSaving(); };
         saveWorker.DoWork += delegate(object sender, DoWorkEventArgs e) {
             var change = (SettingsChange)e.Argument;
-            PersistSettings(change.Seamless, change.Password, change.SaveMode, change.CustomExtension, change.ControllerHelper, change.EldenRingInputs, change.DsrDownscalingFix);
+            PersistSettings(change.Seamless, change.Password, change.SaveMode, change.CustomExtension, change.ControllerHelper, change.EldenRingInputs);
         };
         saveWorker.RunWorkerCompleted += SaveCompleted;
         seamless.CheckedChanged += delegate { QueueSave(); };
         controllerHelper.CheckedChanged += delegate { QueueSave(); };
         eldenRingInputs.CheckedChanged += delegate { QueueSave(); };
-        dsrDownscalingFix.CheckedChanged += delegate { QueueSave(); };
         password.TextChanged += delegate { QueueSave(); };
         foreach (var mode in new[] { sl2, co2, custom }) mode.CheckedChanged += delegate(object sender, EventArgs e) { if (((RadioButton)sender).Checked) { UpdateSaveInfo(); QueueSave(); } };
         customExtension.TextChanged += delegate { UpdateSaveInfo(); QueueSave(); };
