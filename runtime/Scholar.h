@@ -123,6 +123,7 @@ static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 }
 
 extern DWORD initializeTitleOverlay(const wchar_t *root, volatile LONG *active);
+extern BOOL installFullscreen(BYTE *image, void **slot);
 extern HRESULT presentTitle(void *chain, UINT interval, UINT flags);
 
 // Replace only Scholar's six-byte vtable dispatch. The wrapper calls the live
@@ -139,11 +140,12 @@ static BOOL installPresentation(BYTE *image)
     // Even a partial installation can reference this page. Keep it until
     // process exit, including when the launcher aborts initialization.
     scholarBase = image;
-    BYTE *levelStubs = (BYTE *)slot + 16;
+    BYTE *levelStubs = (BYTE *)slot + 3*sizeof(void *);
     BYTE *riposteStubs = levelStubs + 16*ARRAYSIZE(levelCalls);
     BYTE *eldenRingStubs = riposteStubs + 16*ARRAYSIZE(riposteCalls);
     BYTE *bindingStub = eldenRingStubs + 16*ARRAYSIZE(eldenRingCalls);
-    if (!installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
+    if (!installFullscreen(image, slot+1) ||
+        !installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
         !installCalls(image, riposteStubs, riposteCalls, ARRAYSIZE(riposteCalls)) ||
         !installEldenRing(image, eldenRingStubs) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;

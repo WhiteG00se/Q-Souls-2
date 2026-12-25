@@ -11,5 +11,7 @@ if ($LASTEXITCODE) { throw 'Scholar test compilation failed.' }
 $fpsSources = (Get-ChildItem (Join-Path $PSScriptRoot '..\third_party\ds2-fps-unlock\src\*.cpp')).FullName
 & $cpp --target=x86_64-w64-mingw32 -std=c++17 -static -O2 -Wall -Wextra -Werror $object (Join-Path $PSScriptRoot 'Test-Overlay.cpp') -ld3d11 -include (Join-Path $PSScriptRoot ScholarImage.h) @fpsSources -lgdi32 -municode -o $test
 if ($LASTEXITCODE) { throw 'Scholar test build failed.' }
-& $test 'D:\Games\Steam\steamapps\common\Dark Souls II Scholar of the First Sin\Game\DarkSoulsII.exe' (Split-Path -Parent $PSScriptRoot) $temporary
-if ($LASTEXITCODE) { throw 'Scholar tests failed.' }
+foreach ($fullscreen in '0','1') {
+    & $test 'D:\Games\Steam\steamapps\common\Dark Souls II Scholar of the First Sin\Game\DarkSoulsII.exe' (Split-Path -Parent $PSScriptRoot) $temporary $fullscreen
+    if ($LASTEXITCODE) { throw "Scholar tests failed (fullscreen=$fullscreen)." }
+}

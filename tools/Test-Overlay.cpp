@@ -5,8 +5,30 @@ extern "C" void countSale(void) { ++sales; }
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
+// Model a monitor with a fractional desktop rate and a 60 Hz-only fallback.
+struct TestOutput {
+    bool supportsDsr=true;
+    HRESULT FindClosestMatchingMode(const DXGI_MODE_DESC *request, DXGI_MODE_DESC *result, IUnknown *) {
+        *result=*request;
+        result->RefreshRate=(request->Width==5160 && !supportsDsr) || request->RefreshRate.Numerator==60
+            ? DXGI_RATIONAL{60021,1000} : DXGI_RATIONAL{240085,1000};
+        return S_OK;
+    }
+};
+
 extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temporary)
 {
+    TestOutput output;
+    DEVMODEW desktop={};
+    desktop.dmPelsWidth=3440; desktop.dmPelsHeight=1440; desktop.dmDisplayFrequency=240;
+    DXGI_MODE_DESC requested={};
+    requested.Width=5160; requested.Height=2160; requested.RefreshRate={60,1};
+    REQUIRE(displaymode::choose(&output,requested,desktop));
+    REQUIRE(requested.Width==5160 && requested.Height==2160);
+    REQUIRE(requested.RefreshRate.Numerator==240085 && requested.RefreshRate.Denominator==1000);
+    output.supportsDsr=false;
+    REQUIRE(displaymode::choose(&output,requested,desktop));
+    REQUIRE(requested.Width==3440 && requested.Height==1440 && requested.RefreshRate.Numerator==240085);
     static volatile LONG active = 1;
     REQUIRE(!initializeTitleOverlay(root, &active));
     REQUIRE(strstr(label, "Q SOULS 2   v") == label);
@@ -151,19 +173,6 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     runMat(2160, 300.f);
     // Bottom edge: 3.0 * 24 + (300 - 48) = 324.
     REQUIRE(capturedMat[0]==3.f && capturedMat[5]==3.f && capturedMat[13]==252.f);
-    // Verify display-mode selection prefers matching refresh, then highest refresh, then default scaling.
-    displaymode::Candidate best = {};
-    displaymode::Candidate m60 = {5120, 2880, 32, 60, DMDFO_DEFAULT};
-    displaymode::Candidate m120 = {5120, 2880, 32, 120, DMDFO_DEFAULT};
-    displaymode::Candidate m144 = {5120, 2880, 32, 144, DMDFO_STRETCH};
-    displaymode::Candidate m144Def = {5120, 2880, 32, 144, DMDFO_DEFAULT};
-    displaymode::Candidate wrongRes = {3840, 2160, 32, 144, DMDFO_DEFAULT};
-    REQUIRE(!displaymode::isBetterMode(wrongRes, best, false, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m60, best, false, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m120, m60, true, 5120, 2880, 32, 120));
-    REQUIRE(!displaymode::isBetterMode(m144, m120, true, 5120, 2880, 32, 120));
-    REQUIRE(displaymode::isBetterMode(m144, m120, true, 5120, 2880, 32, 165));
-    REQUIRE(displaymode::isBetterMode(m144Def, m144, true, 5120, 2880, 32, 165));
     REQUIRE(input(0x200,0) && !qualityOwner);
     REQUIRE(!input(0,0));
     // The sell question starts at No. Only a confirmed Yes sells.

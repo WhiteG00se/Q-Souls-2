@@ -424,7 +424,7 @@ static int pauseTheme(void *channel, BOOL paused) { (void)channel; return paused
 
 int wmain(int argc, wchar_t **argv)
 {
-    CHECK(argc == 4);
+    CHECK(argc == 5);
     HANDLE exe = CreateFileW(argv[1], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     CHECK(exe != INVALID_HANDLE_VALUE);
     HANDLE map = CreateFileMappingW(exe, NULL, PAGE_READONLY | SEC_IMAGE_NO_EXECUTE, 0, 0, NULL);
@@ -456,6 +456,7 @@ int wmain(int argc, wchar_t **argv)
     void **device=findImportInImage(image,"d3d11.dll","D3D11CreateDevice");
     CHECK(factory && device);
     void *oldFactory=*factory, *oldDevice=*device;
+    SetEnvironmentVariableW(L"QSOULS_PROPER_FULLSCREEN", argv[4]);
     int failure=testOverlay(argv[2],image,argv[3]);
     if (failure) fprintf(stderr,"Overlay test failed at line %d\n",failure);
     CHECK(!failure);
@@ -468,6 +469,23 @@ int wmain(int argc, wchar_t **argv)
     SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     CHECK(installPresentation(image));
+    // Keep Scholar's native ShowWindow(SW_MINIMIZE) and restore flag intact.
+    CHECK(!memcmp(image+0xae96e1,"\x8d\x50\x06\xff\x15",5));
+    CHECK(!memcmp(image+0xae96ea,"\x41\xc6\x86\xf4\x0c\x00\x00\x01",8));
+    CHECK(!memcmp(image+0xf27fa0,"\x83\xe1\x01",3)); // keep ALLOW_MODE_SWITCH
+    if (*argv[4]==L'1') {
+        CHECK(!memcmp(image+0xf306ed,"\x4c\x8d\x45\x87\x4c\x8b\xcf\xff\x15",9));
+        CHECK(!memcmp(image+0xf30e31,"\x48\x8d\x54\x24\x20\xff\x15",7));
+        DWORD createDisp, resizeDisp;
+        memcpy(&createDisp,image+0xf306f6,4);
+        memcpy(&resizeDisp,image+0xf30e38,4);
+        void **createSlot=(void **)(image+0xf306fa+createDisp);
+        CHECK((void **)(image+0xf30e3c+resizeDisp)==createSlot+1);
+        CHECK(createSlot[-1]==(void *)presentTitle && createSlot[0] && createSlot[1]);
+    } else {
+        CHECK(!memcmp(image+0xf306f7,"\xff\x50\x50",3));
+        CHECK(!memcmp(image+0xf30e39,"\xff\x50\x70",3));
+    }
     CHECK(!testBindingRing(image));
     CHECK(!levelLayout(image) && !eldenRingLayout(image) && !riposteLayout(image));
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));

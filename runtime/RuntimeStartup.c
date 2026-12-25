@@ -47,15 +47,6 @@ static BOOL replaceImport(void **slot, void *replacement)
 #include "SaveExtension.h"
 #include "Scholar.h"
 
-extern void restoreDisplayMode(void);
-static void (WINAPI *originalExitProcess)(UINT);
-
-static void WINAPI hookedExitProcess(UINT code)
-{
-    restoreDisplayMode();
-    originalExitProcess(code);
-}
-
 static void enableDpiAwareness(void)
 {
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
@@ -68,24 +59,13 @@ static void enableDpiAwareness(void)
     if (setAware) setAware();
 }
 
-static BOOL isDsrFixEnabled(void)
-{
-    wchar_t value[4] = {0};
-    return GetEnvironmentVariableW(L"QSOULS_DSR_FIX", value, 4) == 1 && value[0] == L'1';
-}
+extern BOOL properFullscreenEnabled(void);
 
 // Explicit initialization lets the launcher report a failure before starting the game.
 __declspec(dllexport) DWORD WINAPI InitializeQSouls(void *unused)
 {
     (void)unused;
-    if (isDsrFixEnabled()) {
-        enableDpiAwareness();
-        void **exitSlot = findImport("kernel32.dll", "ExitProcess");
-        if (exitSlot && *exitSlot) {
-            originalExitProcess = (void (WINAPI *)(UINT))*exitSlot;
-            replaceImport(exitSlot, hookedExitProcess);
-        }
-    }
+    if (properFullscreenEnabled()) enableDpiAwareness();
     wchar_t root[MAX_PATH];
     DWORD length = GetModuleFileNameW(self, root, MAX_PATH);
     if (!length || length >= MAX_PATH) return ERROR_BUFFER_OVERFLOW;

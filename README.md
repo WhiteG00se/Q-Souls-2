@@ -1,5 +1,7 @@
 # Q-Souls-2
 
+> **Archived fullscreen experiment.** This branch preserves the DSR, ultrawide and refresh-rate changes for future troubleshooting. On the test monitor, artifacts disappeared at 120 Hz even without the fix and persisted at 240 Hz with it enabled. The cause remains unconfirmed.
+
 1. Download and extract this repository's GitHub ZIP, or clone the repo.
 2. Open `_launch-Q-Souls-2.exe`, the rest is self-explanatory.
 3. The launcher can keep the mod up to date.
@@ -31,4 +33,5 @@
 - Hollowing max HP loss caps 50% => 20%. While Ring of Binding is equipped: no max HP loss
 - Fall damage never exceeds 5% of max HP; bottomless pits still kill
 - Bonfire Q Souls menu to change: FPS Cap, FOV (Y axis), Camera Distance, Damage number size and New Game cycle (NG to NG+7; keeps world progress, reload the area to fully apply)
+- Proper Fullscreen Support (optional) keeps the desktop refresh rate, enables ultrawide and minimizes on Alt-Tab. Select DSR resolutions in-game. Resolutions unavailable at that refresh rate fall back to desktop resolution. This overrides Seamless Co-op borderless mode.
 - FPS timing fixes: [DS2 FPS Unlock by zofrea1](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar), [MIT license](third_party/ds2-fps-unlock/LICENSE).

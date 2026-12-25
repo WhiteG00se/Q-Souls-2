@@ -263,7 +263,7 @@ extern "C" DWORD initializeQuality(const wchar_t *root, BYTE *image)
         choice.select(GetPrivateProfileIntW(L"Quality",choice.key,choice.values[choice.initial],qualityPath));
     applySettings();
     Settings settings;
-    settings.fix_aspect=false;
+    settings.fix_aspect=properFullscreenEnabled();
     settings.fps_limit=options[0].value();
     settings.fps_limit_early=false;
     limiter_set_early(false);

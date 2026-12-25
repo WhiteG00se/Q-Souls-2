@@ -1,163 +1,106 @@
 #pragma once
 
-#include <windows.h>
-#include <dxgi.h>
-#include <string.h>
-
-namespace displaymode {
-
-struct Candidate {
-    DWORD width;
-    DWORD height;
-    DWORD bpp;
-    DWORD refresh;
-    DWORD fixedOutput;
-};
-
-static inline bool isBetterMode(const Candidate &a, const Candidate &b, bool haveBest,
-                                DWORD wantW, DWORD wantH, DWORD curBpp, DWORD curRefresh)
+extern "C" BOOL properFullscreenEnabled(void)
 {
-    if (a.width != wantW || a.height != wantH || a.bpp != curBpp) return false;
-    if (!haveBest) return true;
-    bool aMatch = (a.refresh == curRefresh), bMatch = (b.refresh == curRefresh);
-    if (aMatch != bMatch) return aMatch;
-    if (a.refresh != b.refresh) return a.refresh > b.refresh;
-    return a.fixedOutput == DMDFO_DEFAULT && b.fixedOutput != DMDFO_DEFAULT;
+    static const bool active=[] {
+        wchar_t value[4]={};
+        return GetEnvironmentVariableW(L"QSOULS_PROPER_FULLSCREEN",value,4)==1 && value[0]==L'1';
+    }();
+    return active;
 }
 
-class Sync {
-    bool initialized = false;
-    bool enabled = false;
-    bool switched = false;
-    wchar_t device[32] = {};
-    UINT appliedW = 0, appliedH = 0;
-    bool lastActive = false;
-    UINT lastWantW = 0, lastWantH = 0;
+namespace displaymode {
+// Resolve the desktop rate through DXGI. Windows can report 240 Hz for a
+// 240085/1000 mode. Never substitute a lower rate to fit a DSR resolution.
+template<class Output>
+bool choose(Output *output, DXGI_MODE_DESC &mode, const DEVMODEW &desktop)
+{
+    DXGI_MODE_DESC request={};
+    request.Format=mode.Format==DXGI_FORMAT_UNKNOWN ? DXGI_FORMAT_R8G8B8A8_UNORM : mode.Format;
+    request.Width=desktop.dmPelsWidth;
+    request.Height=desktop.dmPelsHeight;
+    request.RefreshRate={desktop.dmDisplayFrequency,1};
+    DXGI_MODE_DESC native={};
+    if (FAILED(output->FindClosestMatchingMode(&request,&native,nullptr))) return false;
+    request.Width=mode.Width;
+    request.Height=mode.Height;
+    request.RefreshRate=native.RefreshRate;
+    DXGI_MODE_DESC chosen={};
+    if (FAILED(output->FindClosestMatchingMode(&request,&chosen,nullptr)) ||
+        chosen.Width!=mode.Width || chosen.Height!=mode.Height ||
+        UINT64(chosen.RefreshRate.Numerator)*native.RefreshRate.Denominator!=
+        UINT64(native.RefreshRate.Numerator)*chosen.RefreshRate.Denominator)
+        chosen=native;
+    mode=chosen;
+    return true;
+}
 
-    static bool findBestMode(const wchar_t *dev, UINT wantW, UINT wantH,
-                             DWORD curBpp, DWORD prefRefresh, DEVMODEW *out)
-    {
-        DEVMODEW dm = {}, best = {};
-        dm.dmSize = sizeof(dm);
-        bool found = false;
-        Candidate bestC = {};
-        for (DWORD i = 0; EnumDisplaySettingsW(dev, i, &dm); ++i) {
-            Candidate c = {dm.dmPelsWidth, dm.dmPelsHeight, dm.dmBitsPerPel,
-                           dm.dmDisplayFrequency,
-                           (dm.dmFields & DM_DISPLAYFIXEDOUTPUT) ? dm.dmDisplayFixedOutput : DMDFO_DEFAULT};
-            if (isBetterMode(c, bestC, found, wantW, wantH, curBpp, prefRefresh)) {
-                best = dm;
-                bestC = c;
-                found = true;
+bool match(IDXGIOutput *output, DXGI_MODE_DESC &mode, DWORD setting)
+{
+    DXGI_OUTPUT_DESC info={};
+    DEVMODEW desktop={};
+    desktop.dmSize=sizeof(desktop);
+    if (FAILED(output->GetDesc(&info)) ||
+        !EnumDisplaySettingsW(info.DeviceName,setting,&desktop) || desktop.dmDisplayFrequency<2)
+        return false;
+    return choose(output,mode,desktop);
+}
+
+HRESULT create(IDXGIFactory *factory, IUnknown *device, DXGI_SWAP_CHAIN_DESC *desc, IDXGISwapChain **chain)
+{
+    DXGI_SWAP_CHAIN_DESC adjusted=*desc;
+    HMONITOR monitor=MonitorFromWindow(desc->OutputWindow,MONITOR_DEFAULTTONEAREST);
+    Com<IDXGIDevice> dxgi;
+    Com<IDXGIAdapter> adapter;
+    adjusted.BufferDesc.RefreshRate={0,0};
+    if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice),(void **)&dxgi.p)) &&
+        SUCCEEDED(dxgi->GetAdapter(&adapter.p))) {
+        for (UINT i=0;;++i) {
+            Com<IDXGIOutput> output;
+            if (FAILED(adapter->EnumOutputs(i,&output.p))) break;
+            DXGI_OUTPUT_DESC info={};
+            if (SUCCEEDED(output->GetDesc(&info)) && info.Monitor==monitor) {
+                DXGI_MODE_DESC mode=desc->BufferDesc;
+                if (match(output.p,mode,ENUM_CURRENT_SETTINGS))
+                    adjusted.BufferDesc.RefreshRate=mode.RefreshRate;
+                break;
             }
-            dm.dmSize = sizeof(dm);
-        }
-        if (!found) return false;
-        best.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY |
-                        (best.dmFields & DM_DISPLAYFIXEDOUTPUT);
-        *out = best;
-        return true;
-    }
-
-    static bool isFocused(HWND hwnd)
-    {
-        if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
-        HWND fg = GetForegroundWindow();
-        if (!fg) return true;
-        DWORD pid = 0;
-        GetWindowThreadProcessId(fg, &pid);
-        return pid == GetCurrentProcessId();
-    }
-
-    static void alignWindow(HWND hwnd, HMONITOR mon, UINT wantW, UINT wantH)
-    {
-        MONITORINFOEXW mi = {};
-        mi.cbSize = sizeof(mi);
-        if (GetMonitorInfoW(mon, &mi)) {
-            SetWindowPos(hwnd, nullptr, mi.rcMonitor.left, mi.rcMonitor.top,
-                         (int)wantW, (int)wantH,
-                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
         }
     }
+    return factory->CreateSwapChain(device,&adjusted,chain);
+}
 
-public:
-    void restore()
-    {
-        if (!switched) return;
-        if (ChangeDisplaySettingsExW(device, nullptr, nullptr, 0, nullptr) != DISP_CHANGE_SUCCESSFUL) return;
-        switched = false;
-        appliedW = appliedH = 0;
-    }
+HRESULT resize(IDXGISwapChain *chain, const DXGI_MODE_DESC *mode)
+{
+    DXGI_MODE_DESC adjusted=*mode;
+    Com<IDXGIOutput> output;
+    if (FAILED(chain->GetContainingOutput(&output.p)) ||
+        !match(output.p,adjusted,ENUM_REGISTRY_SETTINGS)) return S_OK;
+    return chain->ResizeTarget(&adjusted);
+}
 
-    void update(IDXGISwapChain *chain)
-    {
-        if (!initialized) {
-            initialized = true;
-            wchar_t value[4] = {};
-            enabled = GetEnvironmentVariableW(L"QSOULS_DSR_FIX", value, 4) == 1 && value[0] == L'1';
-        }
-        if (!enabled) return;
+// Replace the vtable load and call with a RIP-relative call, retaining the
+// argument setup between them. The original interface stays intact for overlays.
+bool redirect(BYTE *site, const char *expected, size_t size, void **slot, void *handler)
+{
+    if (memcmp(site,expected,size)) return false;
+    DWORD old;
+    if (!VirtualProtect(site,size,PAGE_EXECUTE_READWRITE,&old)) return false;
+    *slot=handler;
+    memmove(site,site+3,size-6);
+    memcpy(site+size-6,"\xff\x15",2);
+    DWORD disp=DWORD(uintptr_t(slot)-uintptr_t(site+size));
+    memcpy(site+size-4,&disp,4);
+    FlushInstructionCache(GetCurrentProcess(),site,size);
+    return VirtualProtect(site,size,old,&old);
+}
+}
 
-        DXGI_SWAP_CHAIN_DESC sc = {};
-        if (!chain || FAILED(chain->GetDesc(&sc)) || !sc.OutputWindow) return;
-        HWND hwnd = sc.OutputWindow;
-        UINT wantW = sc.BufferDesc.Width, wantH = sc.BufferDesc.Height;
-        if (!wantW || !wantH) return;
-
-        bool fullscreen = !sc.Windowed || (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == 0;
-        bool active = fullscreen && isFocused(hwnd);
-
-        if (active == lastActive && wantW == lastWantW && wantH == lastWantH) return;
-        lastActive = active;
-        lastWantW = wantW;
-        lastWantH = wantH;
-
-        if (!active) {
-            restore();
-            return;
-        }
-        if (switched && appliedW == wantW && appliedH == wantH) return;
-
-        HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        MONITORINFOEXW mi = {};
-        mi.cbSize = sizeof(mi);
-        if (!mon || !GetMonitorInfoW(mon, &mi)) return;
-
-        DEVMODEW cur = {};
-        cur.dmSize = sizeof(cur);
-        if (!EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &cur)) return;
-
-        if (cur.dmPelsWidth == wantW && cur.dmPelsHeight == wantH) {
-            if (switched && wcscmp(device, mi.szDevice) != 0) restore();
-            return;
-        }
-
-        DEVMODEW reg = {};
-        reg.dmSize = sizeof(reg);
-        bool haveReg = EnumDisplaySettingsW(mi.szDevice, ENUM_REGISTRY_SETTINGS, &reg) != 0;
-        if (switched && wcscmp(device, mi.szDevice) == 0 &&
-            haveReg && reg.dmPelsWidth == wantW && reg.dmPelsHeight == wantH) {
-            restore();
-            alignWindow(hwnd, mon, wantW, wantH);
-            return;
-        }
-
-        DWORD prefRefresh = haveReg ? reg.dmDisplayFrequency : cur.dmDisplayFrequency;
-        DEVMODEW target = {};
-        if (!findBestMode(mi.szDevice, wantW, wantH, cur.dmBitsPerPel, prefRefresh, &target)) return;
-
-        if (switched && wcscmp(device, mi.szDevice) != 0) restore();
-
-        if (ChangeDisplaySettingsExW(mi.szDevice, &target, nullptr, 0, nullptr) != DISP_CHANGE_SUCCESSFUL) return;
-
-        wcsncpy(device, mi.szDevice, 31);
-        device[31] = 0;
-        switched = true;
-        appliedW = wantW;
-        appliedH = wantH;
-
-        alignWindow(hwnd, mon, wantW, wantH);
-    }
-};
-
-} // namespace displaymode
+extern "C" BOOL installFullscreen(BYTE *image, void **slot)
+{
+    if (!properFullscreenEnabled()) return TRUE;
+    return displaymode::redirect(image+0xf306ed,"\x48\x8b\x01\x4c\x8d\x45\x87\x4c\x8b\xcf\xff\x50\x50",
+                                 13,slot,reinterpret_cast<void *>(displaymode::create)) &&
+           displaymode::redirect(image+0xf30e31,"\x48\x8b\x01\x48\x8d\x54\x24\x20\xff\x50\x70",
+                                 11,slot+1,reinterpret_cast<void *>(displaymode::resize));
+}

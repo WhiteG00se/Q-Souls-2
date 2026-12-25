@@ -32,6 +32,13 @@ function Wait-Settings($form) {
 }
 $ini = "; keep comment`r`n[PASSWORD]`r`ncooppassword = old`r`n`r`n[SAVE]`r`nsave_file_extension = SL2`r`n"
 $password = 'literal$1\test=123'
+$borderless = "[GAMEPLAY]`r`nborderless_fullscreen = 1`r`n"
+$exclusive = [LauncherFiles]::SetFullscreen($borderless, $true)
+Assert ($exclusive.Contains("borderless_fullscreen = 0")) 'Borderless override missing.'
+Assert ([LauncherFiles]::SetFullscreen($exclusive, $true) -ceq $exclusive) 'Duplicate override.'
+Assert ([LauncherFiles]::SetFullscreen($exclusive, $false) -ceq $borderless) 'Borderless setting not restored.'
+Assert ([LauncherFiles]::SetFullscreen('borderless_fullscreen = 0', $false) -ceq 'borderless_fullscreen = 0') 'Existing zero overwritten.'
+$ini = $borderless + $ini
 $updated = [LauncherFiles]::SetPassword($ini, $password)
 Assert ($updated -ceq $ini.Replace('old', $password)) 'Password update changed unrelated settings.'
 Assert ([LauncherFiles]::ReadValue($updated, 'PASSWORD', 'cooppassword', '') -ceq $password) 'Password round trip failed.'
@@ -158,7 +165,8 @@ try {
     Assert (-not $coop.Enabled -and -not $coop.Checked) 'Missing co-op package was enabled.'
     $iniDirectory = Join-Path $temporary 'SeamlessCoop_here\SeamlessCoop'
     New-Item -ItemType Directory -Path (Join-Path $iniDirectory 'locale') -Force | Out-Null
-    [IO.File]::WriteAllText((Join-Path $iniDirectory 'ds2sc_settings.ini'), $ini)
+    $coopIni = Join-Path $iniDirectory 'ds2sc_settings.ini'
+    [IO.File]::WriteAllText($coopIni, $ini)
     [IO.File]::WriteAllText((Join-Path $iniDirectory 'ds2sc.dll'), 'fixture, never loaded')
     [IO.File]::WriteAllText((Join-Path $iniDirectory 'locale\english.json'), '{}')
 } finally { $form.Dispose() }
@@ -172,6 +180,14 @@ try {
     Wait-Settings $form
     $coop = $form.GetType().GetField('seamless', $flags).GetValue($form)
     Assert ($coop.Enabled -and $coop.Checked) 'Installed co-op or persisted selection missing.'
+    $fullscreen = $form.GetType().GetField('properFullscreen', $flags).GetValue($form)
+    Assert (-not $fullscreen.Checked) 'Proper Fullscreen should be opt-in.'
+    $fullscreen.Checked = $true
+    Wait-Settings $form
+    Assert ([IO.File]::ReadAllText($coopIni).Contains('borderless_fullscreen = 0')) 'Fullscreen checkbox did not override Seamless.'
+    $fullscreen.Checked = $false
+    Wait-Settings $form
+    Assert ([IO.File]::ReadAllText($coopIni).StartsWith($borderless)) 'Fullscreen checkbox did not restore Seamless.'
     $saveLabel = $form.GetType().GetField('saveInfo', $flags).GetValue($form)
     Assert (-not $saveLabel.Text.Contains('DS2SOFS0000.') -and $saveLabel.Text.Contains('Vanilla, works with Steam cloud sync.')) 'Cloud status incorrect.'
     $coop.Checked = $false
