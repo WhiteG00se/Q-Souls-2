@@ -12,7 +12,7 @@ extern "C" int playerLevel(void);
 extern "C" int lowerLevel(int cap, BOOL apply);
 extern "C" int pageDirection(void);
 
-extern "C" volatile LONG durabilityRework, hideAuras, levelCap;
+extern "C" volatile LONG durabilityRework, hideAuras, keepAmmo, levelCap;
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -36,11 +36,12 @@ Option options[] = {
     {L"Camera Distance",distances,ARRAYSIZE(distances),5,5},
     {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0},
     {L"Durability Rework",switches,ARRAYSIZE(switches),0,0},
-    {L"Hide Aura Effects",switches,ARRAYSIZE(switches),1,1}
+    {L"Hide Aura Effects",switches,ARRAYSIZE(switches),1,1},
+    {L"Arrows & Bolts aren't consumed",switches,ARRAYSIZE(switches),1,1}
 };
 constexpr int optionCount = ARRAYSIZE(options);
 // The New Game cycle belongs to the character, so its row follows the saved options.
-constexpr int durabilityRow = 4, auraRow = 5, capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
+constexpr int durabilityRow = 4, auraRow = 5, ammoRow = 6, capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
 constexpr int highestLevel = 838;
 int editedCap; // Only takes effect once confirmed.
 ULONGLONG promptClosed;
@@ -116,6 +117,7 @@ void applySettings()
 {
     InterlockedExchange(&durabilityRework,options[durabilityRow].value());
     InterlockedExchange(&hideAuras,options[auraRow].value());
+    InterlockedExchange(&keepAmmo,options[ammoRow].value());
     cameraFov=options[1].value()*0.01745329252f;
     cameraScale=options[2].value()/100.f;
     damageScale=options[3].value()/720.f;
@@ -194,15 +196,15 @@ void adjust(int delta)
 
 BOOL drawRow(HDC dc, int width, int height, int index, const wchar_t *name, const wchar_t *value)
 {
-    int top=height*(5+3*index);
+    int top=height*4+index*height*5/2, split=width*3/5;
     SetTextColor(dc,row==index ? RGB(214,177,106) : RGB(255,255,255));
-    RECT labelBox={height*3,top,width/2,top+height*2};
-    RECT valueBox={width/2,top,width-height*3,top+height*2};
+    RECT labelBox={height*3,top,split,top+height*2};
+    RECT valueBox={split,top,width-height*3,top+height*2};
     return DrawTextW(dc,name,-1,&labelBox,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX) &&
            DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
 }
 
-int panelHeight(int height) { return height*(confirming ? 21 : 14+3*rowCount); }
+int panelHeight(int height) { return height*(confirming ? 21 : 12+(5*rowCount+1)/2); }
 
 BOOL drawConfirm(HDC dc, int width, int height)
 {
@@ -261,6 +263,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     const wchar_t *status = saveError ? L"Could not save settings" :
         row==auraRow ? L"Hides the glow of rings, gear and buffs around your character. "
             L"Icons, weapon buffs and ailments stay visible." :
+        row==ammoRow ? L"Firing bows, greatbows and crossbows does not consume arrows or bolts. "
+            L"You still need at least 1 equipped." :
         row==durabilityRow ?
             L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
             L"Special attacks still cost durability. Protection rings still break on death. "
@@ -270,7 +274,7 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         row==cycleRow ? L"Reload the area to fully apply." : nullptr;
     if (status) {
         SetTextColor(dc,RGB(255,255,255));
-        RECT statusBox={height*3,height*(6+3*rowCount),width-height*3,panelHeight(height)-height};
+        RECT statusBox={height*3,height*(5+(5*rowCount+1)/2),width-height*3,panelHeight(height)-height};
         drawn=DrawTextW(dc,status,-1,&statusBox,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0 && drawn;
     }
     return drawn;

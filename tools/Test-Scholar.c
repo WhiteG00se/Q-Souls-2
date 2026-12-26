@@ -529,6 +529,18 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testInstalledCalls(image, levelCalls, ARRAYSIZE(levelCalls)));
     CHECK(!testInstalledCalls(image, torchCalls, ARRAYSIZE(torchCalls)));
     CHECK(!testInstalledCalls(image, auraCalls, ARRAYSIZE(auraCalls)) && !testAuraEffects());
+    CHECK(!testInstalledCalls(image, ammoCalls, ARRAYSIZE(ammoCalls)));
+    {
+        static BYTE bag[0x25a00];
+        BYTE slot[0x28] = {0};
+        *(unsigned short *)(slot + 0x1c) = 42;
+        *(unsigned short *)(bag + 0x259e8) = 0xffff;
+        LONG previous = keepAmmo;
+        keepAmmo = 1;
+        onConsumeArrow(bag, NULL, slot, 1, 9); // Must not reach game code, and must restore pending slot.
+        CHECK(*(unsigned short *)(bag + 0x259e8) == 42);
+        keepAmmo = previous;
+    }
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
     CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
