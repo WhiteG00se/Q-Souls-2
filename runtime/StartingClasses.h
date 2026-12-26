@@ -31,13 +31,18 @@ static BOOL applyClasses(BYTE *data, size_t size)
     return TRUE;
 }
 
+static void captureUpgradeParam(BYTE *data, size_t size);
+
 typedef BOOLEAN (*LoadParam)(void *, BYTE *, int);
 static LoadParam loadParam;
 static BOOLEAN loadGameParam(void *resource, BYTE *data, int size)
 {
-    if (size > 0 && !applyClasses(data, (size_t)size) && !applyHealing(data, (size_t)size) &&
-        !applyHollowingFloor(data, (size_t)size) && !applyShopPrices(data, (size_t)size) &&
-        !applySellPrices(data, (size_t)size))
-        applyBlocking(data, (size_t)size);
+    if (size > 0) {
+        captureUpgradeParam(data, (size_t)size);
+        if (!applyClasses(data, (size_t)size) && !applyHealing(data, (size_t)size) &&
+            !applyHollowingFloor(data, (size_t)size) && !applyShopPrices(data, (size_t)size) &&
+            !applySellPrices(data, (size_t)size))
+            applyBlocking(data, (size_t)size);
+    }
     return loadParam(resource, data, size);
 }

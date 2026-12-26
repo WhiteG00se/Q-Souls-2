@@ -1,7 +1,9 @@
 // Off-screen software rendering, no game process.
-static int sales;
+static int sales, upgrades;
 extern "C" void countSale(void) { ++sales; }
+extern "C" void countUpgrade(void) { ++upgrades; }
 #define sellDuplicates countSale
+#define upgradeEquipment countUpgrade
 static int testPlayerLevel=120, lowerings, page, refund=5000;
 extern "C" int testLevel(void) { return testPlayerLevel; }
 extern "C" int testLower(int cap, int apply)
@@ -220,6 +222,23 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     REQUIRE(!cancelQuality(image) && !confirmQuality(image));
     openConfirm(image,sellText(1),5);
     REQUIRE(input(0,2) && confirmQuality(image) && !qualityOwner && sales==1);
+    // The upgrade question starts at No across all 12 languages; only confirmed Yes upgrades.
+    for (unsigned language=0;language<12;++language) {
+        openUpgradeConfirm(image,sellText(language),42);
+        REQUIRE(renderer.draw(chain.p,true)==S_OK);
+        HDC dc=CreateCompatibleDC(nullptr);
+        HFONT font=CreateFontW(-26,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_ROMAN,L"Times New Roman");
+        HGDIOBJ previous=SelectObject(dc,font);
+        RECT box={0,0,26*23,0};
+        DrawTextW(dc,confirming->upgradeQuestion,-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
+        SelectObject(dc,previous); DeleteObject(font); DeleteDC(dc);
+        REQUIRE(box.right<=26*23 && box.bottom<=26*8);
+    }
+    upgrades=0;
+    REQUIRE(confirmQuality(image) && !qualityOwner && !upgrades);
+    openUpgradeConfirm(image,sellText(1),7);
+    REQUIRE(input(0,2) && confirmQuality(image) && !qualityOwner && upgrades==1 && sales==1);
     openQuality(image);
     REQUIRE(!confirming && confirmQuality(image) && qualityOwner && sales==1);
     closeQuality(image);

@@ -299,7 +299,7 @@ static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const
 static const wchar_t *torchLabel(unsigned language);
 static BOOL canLightTorch(void);
 
-// The bonfire list has room for 11 rows: up to six native ones and these five.
+// Appends our six bonfire rows alongside up to six native rows (list capacity is 256).
 static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
 {
     AppendRow append = (AppendRow)(scholarBase + 0x2b240);
@@ -314,6 +314,7 @@ static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
     append(menu, label, original);
     // The list confirmation handler opens our panel without starting a submenu job.
     BonfireAction *none = NULL;
+    append(menu, text->upgrade, &none);
     append(menu, text->duplicates, &none);
     addSubmenu(append, menu, text->items, native, openSell);
     append(menu, qualityLabel, &none);

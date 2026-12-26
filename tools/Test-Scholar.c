@@ -5,6 +5,7 @@ void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-EldenRing.h"
 #include "Test-RiposteSpells.h"
 #include "Test-SellDuplicates.h"
+#include "Test-UpgradeEquipment.h"
 #include "Test-LowerLevel.h"
 #include "Test-AuraEffects.h"
 
@@ -34,6 +35,11 @@ static int testQualityRow(void)
     CHECK(!qualityInput(group,0,back));
     // Confirm reaches an open panel as another list event, never as a button.
     cancelList=testCancel;
+    *(const wchar_t **)(item+0x10)=sellText(scholarLanguage())->upgrade;
+    onListConfirm(group,2);
+    CHECK(qualityInput(group,0,(DWORD[7]){0}));
+    onListCancel(group);
+    CHECK(!cancelled && !qualityInput(group,0,back));
     *(const wchar_t **)(item+0x10)=sellText(scholarLanguage())->duplicates;
     onListConfirm(group,2);
     CHECK(qualityInput(group,0,(DWORD[7]){0}));
@@ -542,7 +548,7 @@ int wmain(int argc, wchar_t **argv)
         keepAmmo = previous;
     }
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
-    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates());
+    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates() && !testUpgradeEquipment());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
     CHECK(!testLevelCursor() && !testLevel() && !testLowerLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));

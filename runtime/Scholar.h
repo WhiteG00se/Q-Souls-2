@@ -14,6 +14,7 @@
 #include "AuraEffects.h"
 #include "Ammo.h"
 #include "SellDuplicates.h"
+#include "UpgradeEquipment.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -45,6 +46,7 @@ static void (*confirmList)(BYTE *, unsigned);
 static EnterState leaveList, cancelList;
 extern void openQuality(void *group);
 extern void openConfirm(void *group, const SellText *text, unsigned souls);
+extern void openUpgradeConfirm(void *group, const SellText *text, unsigned items);
 extern BOOL confirmQuality(void *group);
 extern BOOL cancelQuality(void *group);
 extern void closeQuality(void *group);
@@ -66,6 +68,10 @@ static void onListConfirm(BYTE *group, unsigned index)
         const SellText *text = sellText(scholarLanguage());
         if (label == qualityLabel) {
             openQuality(group);
+            return;
+        }
+        if (label == text->upgrade) {
+            openUpgradeConfirm(group, text, upgradeableItems(FALSE));
             return;
         }
         if (label == text->duplicates) {
@@ -121,7 +127,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;

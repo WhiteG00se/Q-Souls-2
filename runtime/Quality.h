@@ -7,6 +7,7 @@
 #include "LevelCap.h"
 
 extern "C" void sellDuplicates(void);
+extern "C" void upgradeEquipment(void);
 
 extern "C" int playerLevel(void);
 extern "C" int lowerLevel(int cap, BOOL apply);
@@ -46,7 +47,7 @@ constexpr int highestLevel = 838;
 int editedCap; // Only takes effect once confirmed.
 ULONGLONG promptClosed;
 wchar_t lowerQuestion[256];
-const SellText lowerText = {nullptr,L"Level Cap",lowerQuestion,L"Souls",L"Yes",L"No"};
+const SellText lowerText = {nullptr,L"Level Cap",lowerQuestion,L"Souls",L"Yes",L"No",nullptr,nullptr,nullptr};
 wchar_t qualityPath[MAX_PATH];
 InlineHook distanceHook, fovHook, enemyDamageHook;
 void *textFieldVtable;
@@ -57,6 +58,7 @@ extern "C" {
 int row=0;
 void *qualityOwner=nullptr;
 const SellText *confirming=nullptr; // The panel asks this instead of showing the settings.
+enum { ConfirmSell, ConfirmUpgrade, ConfirmLower } confirmKind=ConfirmSell;
 unsigned offeredSouls;
 enum { AnswerYes, AnswerNo, AnswerCount };
 bool saveError=false;
@@ -160,6 +162,7 @@ void confirmCap()
         L"This lowers your Soul Level from %d to %d.\nThe points are taken from your highest stats.\n"
         L"You can redistribute them for free\nwith Level Up & Respec.\nYou can't hold more than 999,999,999 souls.",level,editedCap);
     confirming=&lowerText;
+    confirmKind=ConfirmLower;
     offeredSouls=souls;
     row=AnswerNo;
 }
@@ -210,11 +213,13 @@ BOOL drawConfirm(HDC dc, int width, int height)
 {
     SetTextColor(dc,RGB(255,255,255));
     RECT box={height*2,height*4,width-height*2,height*12};
-    BOOL drawn=DrawTextW(dc,confirming->question,-1,&box,DT_CENTER|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0;
-    wchar_t souls[64];
-    swprintf(souls,ARRAYSIZE(souls),L"%ls: +%u",confirming->souls,offeredSouls);
+    const wchar_t *question = confirmKind==ConfirmUpgrade ? confirming->upgradeQuestion : confirming->question;
+    BOOL drawn=DrawTextW(dc,question,-1,&box,DT_CENTER|DT_TOP|DT_NOPREFIX|DT_WORDBREAK)!=0;
+    wchar_t summary[64];
+    if (confirmKind==ConfirmUpgrade) swprintf(summary,ARRAYSIZE(summary),L"%ls: %u",confirming->upgradeCount,offeredSouls);
+    else swprintf(summary,ARRAYSIZE(summary),L"%ls: +%u",confirming->souls,offeredSouls);
     RECT total={height*2,height*12,width-height*2,height*14};
-    drawn=DrawTextW(dc,souls,-1,&total,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
+    drawn=DrawTextW(dc,summary,-1,&total,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX)!=0 && drawn;
     for (int i=0;i<AnswerCount;++i) {
         SetTextColor(dc,row==i ? RGB(214,177,106) : RGB(255,255,255));
         RECT answer={height*2,height*(15+2*i),width-height*2,height*(17+2*i)};
@@ -232,7 +237,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     if (heading) SelectObject(dc,heading);
     SetTextColor(dc,RGB(214,177,106));
     RECT titleBox={height,height,width-height,height*3};
-    BOOL drawn=DrawTextW(dc,confirming ? confirming->duplicates : L"Q Souls",-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
+    const wchar_t *title = !confirming ? L"Q Souls" : confirmKind==ConfirmUpgrade ? confirming->upgrade : confirming->duplicates;
+    BOOL drawn=DrawTextW(dc,title,-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
     SelectObject(dc,font);
     if (heading) DeleteObject(heading);
     HPEN rule=CreatePen(PS_SOLID,1,RGB(160,125,65));
@@ -298,7 +304,19 @@ extern "C" void openConfirm(void *group, const SellText *text, unsigned souls)
     Lock guard(&renderLock);
     qualityOwner=group;
     confirming=text;
+    confirmKind=ConfirmSell;
     offeredSouls=souls;
+    row=AnswerNo;
+    ++revision;
+}
+
+extern "C" void openUpgradeConfirm(void *group, const SellText *text, unsigned items)
+{
+    Lock guard(&renderLock);
+    qualityOwner=group;
+    confirming=text;
+    confirmKind=ConfirmUpgrade;
+    offeredSouls=items;
     row=AnswerNo;
     ++revision;
 }
@@ -314,10 +332,12 @@ extern "C" BOOL confirmQuality(void *group)
     Lock guard(&renderLock);
     if (qualityOwner!=group) return FALSE;
     if (confirming) {
-        bool lower=confirming==&lowerText, yes=row==AnswerYes;
+        auto kind=confirmKind;
+        bool yes=row==AnswerYes;
         closePanel();
-        if (yes && !lower) sellDuplicates();
-        if (yes && lower) {
+        if (yes && kind==ConfirmSell) sellDuplicates();
+        if (yes && kind==ConfirmUpgrade) upgradeEquipment();
+        if (yes && kind==ConfirmLower) {
             int previous=levelCap, chosen=editedCap;
             if (applyCap() && lowerLevel(chosen,TRUE)<0) {
                 editedCap=previous;

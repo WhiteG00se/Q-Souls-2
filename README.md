@@ -27,6 +27,7 @@
   - 85%, 60–66: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
   - 88%, 70–77: Greatswords, curved greatswords, thrusting swords, hammers, spears, halberds, scythes, fists, claws, medium shields
   - 91%, 80–88: Ultra greatswords, greataxes, great hammers, lances, greatshields
+- Upgrade Equipment at every bonfire: after a confirmation, brings every carried weapon, shield and armor piece to the highest upgrade level among carried equipment using the same upgrade materials (Item Box skipped; no materials or souls spent)
 - Sell Items at every bonfire, with the merchants' sell menu
 - Sell Duplicates at every bonfire: after a confirmation, sells extra copies of armor and shields, and weapons beyond two of each. The most upgraded copies and equipped items are kept
 - All shop prices reduced to 10%, except for lifegems. Items sold more than 10 times by one merchant never resell for more than they cost
