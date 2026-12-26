@@ -18,6 +18,7 @@
 - Optional Q Scaling for NG+ 3 Player (launcher toggle, requires Seamless Co-op). Per extra player: enemies +40% HP; bosses +100% HP, +20% posture; no extra damage or enemy posture
 - Disable Invasions (launcher toggle, on by default, requires Seamless Co-op)
 - Custom save extensions, even without Seamless Co-op
+- Save backups: every start through the launcher zips your save into `Q-backup` next to it, keeping the newest 10 per save extension
 - All starting classes: SL 1 with every stat at 6
 - Level Up & Respec at every bonfire in the level up screen, down to 5 per stat
 - Heal, Med Heal, Great Heal and Great Heal Excerpt heal allies within 40 m for the same amount; Soothing & Bountiful Sunlight reach 60 m

@@ -142,6 +142,9 @@ try {
         }
         $workingDirectory = $runtimeRoot
     }
+    . (Join-Path $PSScriptRoot 'Backup-Saves.ps1')
+    $saveRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'DarkSoulsII'
+    $saveSnapshots = @(Read-SaveSnapshots -SaveRoot $saveRoot -FileName "DS2SOFS0000.$SaveExtension")
     $previousAppId = $env:SteamAppId
     $previousGameId = $env:SteamGameId
     $previousSeamless = $env:QSOULS_SEAMLESS
@@ -156,7 +159,7 @@ try {
         $env:SteamGameId = '335300'
         $env:QSOULS_SEAMLESS = if ($useSeamless) { '1' } else { '0' }
         $env:QSOULS_SAVE_EXTENSION = $SaveExtension
-        $env:QSOULS_SAVE_ROOT = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'DarkSoulsII'
+        $env:QSOULS_SAVE_ROOT = $saveRoot
         $gameId = [ExternalModLauncher]::Launch((Join-Path $gamePath 'DarkSoulsII.exe'), $workingDirectory, [string[]]$dlls)
         Write-Host "Mod loaded. Game process: $gameId"
     }
@@ -169,6 +172,7 @@ try {
         $env:QSOULS_CONTROLLER_HELPER = $previousControllerHelper
         $env:QSOULS_ELDEN_RING_INPUTS = $previousEldenRing
     }
+    Backup-Saves -Snapshots $saveSnapshots -Extension $SaveExtension
     exit 0
 }
 catch {
