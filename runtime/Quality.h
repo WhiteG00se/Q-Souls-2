@@ -13,6 +13,7 @@ extern "C" void upgradeEquipment(void);
 extern "C" int playerLevel(void);
 extern "C" int lowerLevel(int cap, BOOL apply);
 extern "C" int pageDirection(void);
+extern "C" BOOL resetPressed(void);
 
 extern "C" volatile LONG durabilityRework, hideAuras, keepAmmo, levelCap;
 
@@ -385,8 +386,10 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     DWORD directions=buttons[0]|buttons[1];
     int rows=armorMode ? armorRowCount : confirming ? AnswerCount : rowCount;
     static int lastPage;
+    static BOOL lastReset;
     static ULONGLONG pageRepeatAt;
     int page=armorMode || (!confirming && row==capRow) ? pageDirection() : 0;
+    BOOL reset=armorMode ? resetPressed() : FALSE;
     ULONGLONG now=GetTickCount64();
     if (buttons[0] & 0x200) closePanel();
     else if (directions & 3) {
@@ -397,6 +400,9 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     } else if (armorMode && directions & 12) {
         saveError=!moveArmorSetting(qualityPath,row,(directions & 4)?-1:1);
         ++revision;
+    } else if (armorMode && reset && !lastReset) {
+        saveError=!resetArmorSettings(qualityPath);
+        ++revision;
     } else if (!confirming && !armorMode && directions & 12) adjust((directions & 4)?-1:1);
     else if (page && (page!=lastPage || (armorMode && now>=pageRepeatAt))) {
         if (armorMode) {
@@ -406,6 +412,7 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
         pageRepeatAt=now+(page!=lastPage ? 350 : 100);
     }
     lastPage=page;
+    lastReset=reset;
     return TRUE;
 }
 

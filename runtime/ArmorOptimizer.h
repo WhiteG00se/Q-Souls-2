@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 enum {
-    ArmorTargetDefault = 70,
+    ArmorTargetDefault = 50,
     ArmorTargetMin = 1,
     ArmorTargetMax = 100,
     ArmorTenthsMax = 999,
@@ -20,7 +20,7 @@ enum {
 // Defaults for Dark Souls II: SotFS (Base = Physical Defense at 1.0x):
 // Strike, Slash, Thrust, Magic, Fire, Lightning, Dark, Poise, Poison, Bleed, Petrify, Curse (in tenths).
 // Elemental defenses are percentage-based in DS2 (10 pts = 1%), so they score higher per point than DS1.
-#define ARMOR_DEFAULT_TENTHS {3, 3, 3, 10, 12, 8, 12, 20, 2, 1, 2, 2}
+#define ARMOR_DEFAULT_TENTHS {10, 10, 10, 20, 25, 20, 25, 40, 4, 2, 4, 1}
 static const int armorDefaultTenths[ArmorStatCount] = ARMOR_DEFAULT_TENTHS;
 
 extern volatile LONG armorTargetPercent;

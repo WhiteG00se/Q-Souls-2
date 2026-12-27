@@ -23,7 +23,7 @@ static float optWeightTen(void *eq) { (void)eq; return 10.0f; }
 static BYTE *optBuildStatus(void **pair, BYTE *out)
 {
     if (pair[0] != optMockStatus || pair[1] != optMockEquip) abort();
-    *(float *)(out + 0x1c) = 50.0f; // maxLoad = 50 -> 70% = 35, currentWeight = 10 -> budget = 25.
+    *(float *)(out + 0x1c) = 70.0f; // maxLoad = 70 -> 50% = 35, currentWeight = 10 -> budget = 25.
     return out;
 }
 static void optGetReqs(const ArmorItemRef *ref, int req[4])

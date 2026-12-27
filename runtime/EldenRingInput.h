@@ -167,6 +167,23 @@ int pageDirection(void)
     return up - down;
 }
 
+BOOL resetPressed(void)
+{
+    static void **slot;
+    DWORD process = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &process);
+    if (process != GetCurrentProcessId()) return FALSE;
+    if (GetAsyncKeyState('R') < 0) return TRUE;
+    if (!slot) slot = findImport("xinput1_3.dll", MAKEINTRESOURCEA(2));
+    DWORD (WINAPI *read)(DWORD, XINPUT_STATE *) = readPad;
+    if (!read && slot) read = *slot;
+    for (DWORD user = 0; read && user < XUSER_MAX_COUNT; ++user) {
+        XINPUT_STATE state;
+        if (!read(user, &state) && (state.Gamepad.wButtons & XINPUT_GAMEPAD_Y)) return TRUE;
+    }
+    return FALSE;
+}
+
 static BOOL installEldenRing(BYTE *image, BYTE *stubs)
 {
     return !eldenRingInputs() || installCalls(image, stubs, eldenRingCalls, ARRAYSIZE(eldenRingCalls));

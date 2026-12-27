@@ -61,6 +61,15 @@ bool moveArmorSetting(const wchar_t *path, int index, int delta)
     return true;
 }
 
+bool resetArmorSettings(const wchar_t *path)
+{
+    if (!WritePrivateProfileStringW(L"OptimizeArmor", nullptr, nullptr, path)) return false;
+    InterlockedExchange(&armorTargetPercent, ArmorTargetDefault);
+    for (int i = 0; i < ArmorStatCount; ++i)
+        InterlockedExchange(&armorStatTenths[i], armorDefaultTenths[i]);
+    return true;
+}
+
 int armorPanelHeight(int height) { return height * 35; }
 
 BOOL drawArmorPanel(HDC dc, int width, int height, int selectedRow, bool failed)
@@ -88,7 +97,7 @@ BOOL drawArmorPanel(HDC dc, int width, int height, int selectedRow, bool failed)
                 DrawTextW(dc, value, -1, &valueBox, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX) && drawn;
     }
     const wchar_t *status = failed ? L"Could not save settings" :
-        L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Press SELECT on Equipment screen to equip empty armor slots.";
+        L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Y / R: Reset defaults. SELECT on Equipment screen.";
     SetTextColor(dc, RGB(255, 255, 255));
     RECT statusBox = {height * 3, height * 29, width - height * 3, armorPanelHeight(height) - height};
     return DrawTextW(dc, status, -1, &statusBox, DT_LEFT | DT_TOP | DT_NOPREFIX | DT_WORDBREAK) && drawn;

@@ -5,6 +5,7 @@ extern "C" void countUpgrade(void) { ++upgrades; }
 #define sellDuplicates countSale
 #define upgradeEquipment countUpgrade
 static int testPlayerLevel=120, lowerings, page, refund=5000;
+static BOOL resetBtn=FALSE;
 extern "C" int testLevel(void) { return testPlayerLevel; }
 extern "C" int testLower(int cap, int apply)
 {
@@ -12,9 +13,11 @@ extern "C" int testLower(int cap, int apply)
     return refund;
 }
 extern "C" int testPage(void) { return page; }
+extern "C" BOOL testReset(void) { return resetBtn; }
 #define playerLevel testLevel
 #define lowerLevel testLower
 #define pageDirection testPage
+#define resetPressed testReset
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
@@ -245,15 +248,19 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     // Optimize Armor panel: rendering, defaults, D-pad 1%/0.1x, LB/RB 10%/1.0x, INI persistence.
     WritePrivateProfileStringW(L"OptimizeArmor",nullptr,nullptr,ini);
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==70 && armorStatTenths[4]==12 && armorStatTenths[7]==20);
+    REQUIRE(armorTargetPercent==50 && armorStatTenths[4]==25 && armorStatTenths[7]==40);
     openArmor(image);
     REQUIRE(armorMode && renderer.draw(chain.p,true)==S_OK);
-    REQUIRE(input(0,4) && armorTargetPercent==69 && GetPrivateProfileIntW(L"OptimizeArmor",L"EquipWeightPercent",0,ini)==69);
-    REQUIRE(turnPage(-1) && armorTargetPercent==59 && turnPage(1) && armorTargetPercent==69);
-    REQUIRE(input(0,2) && row==1); // Strike Defense (default 0.3x)
-    REQUIRE(input(0,8) && armorStatTenths[0]==4 && turnPage(1) && armorStatTenths[0]==14 && turnPage(-1) && armorStatTenths[0]==4);
+    REQUIRE(input(0,4) && armorTargetPercent==49 && GetPrivateProfileIntW(L"OptimizeArmor",L"EquipWeightPercent",0,ini)==49);
+    REQUIRE(turnPage(-1) && armorTargetPercent==39 && turnPage(1) && armorTargetPercent==49);
+    REQUIRE(input(0,2) && row==1); // Strike Defense (default 1.0x)
+    REQUIRE(input(0,8) && armorStatTenths[0]==11 && turnPage(1) && armorStatTenths[0]==21 && turnPage(-1) && armorStatTenths[0]==11);
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==69 && armorStatTenths[0]==4);
+    REQUIRE(armorTargetPercent==49 && armorStatTenths[0]==11);
+    resetBtn=TRUE; REQUIRE(input(0,0) && armorTargetPercent==50 && armorStatTenths[0]==10);
+    resetBtn=FALSE; REQUIRE(input(0,0));
+    loadArmorSettings(ini);
+    REQUIRE(armorTargetPercent==50 && armorStatTenths[0]==10);
     REQUIRE(confirmQuality(image) && armorMode && qualityOwner==image);
     REQUIRE(renderer.draw(chain.p,true)==S_OK);
     {
@@ -262,7 +269,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
             CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_ROMAN,L"Times New Roman");
         HGDIOBJ previous=SelectObject(dc,font);
         RECT box={0,0,26*21,0};
-        DrawTextW(dc,L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Press SELECT on Equipment screen to equip empty armor slots.",-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
+        DrawTextW(dc,L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Y / R: Reset defaults. SELECT on Equipment screen.",-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
         SelectObject(dc,previous); DeleteObject(font); DeleteDC(dc);
         REQUIRE(box.bottom<=armorPanelHeight(26)-26*30);
     }
