@@ -35,14 +35,121 @@ static DWORD WINAPI padDouble(DWORD user, XINPUT_STATE *state)
     *state = (XINPUT_STATE){.Gamepad.wButtons = heldButtons};
     return ERROR_SUCCESS;
 }
+static WeaponHands hands;
+static WeaponHands *handsDouble(BYTE *player) { return player ? &hands : NULL; }
+static void attackDouble(BYTE *pad, void *source, void *map) { (void)map; memcpy(pad + 0x128, source, 12); }
+static int fixedHand = -1; // the hand that is too busy to change
+static BYTE changeDouble(BYTE *player, int hand) { return player && hand != fixedHand; }
+// Like the game: take the power stance whenever the weapons allow it.
+static void gripDouble(BYTE *player, int right)
+{
+    int grip = !player || right ? 0 : stanceAllowed(player, player) ? GripStance : GripLeft;
+    if (grip != hands.grip) hands.changed = 1;
+    hands.grip = grip;
+}
+// One frame of the game: apply a change, then choose the grip once more.
+static void applyGrip(BYTE *player)
+{
+    hands.changing = hands.changed;
+    hands.changed = 0;
+    if (hands.changing) gripDouble(player, 0);
+}
 static PadMode watchedMode(void) { return watchScreen() == 5 ? (PadMode)eldenRingScreen : (PadMode)-1; }
+
+enum { AttackRB = 1, AttackLB = 2, AttackRT = 4, AttackLT = 8, Other = 0x50 };
+static BYTE testPlayer[8];
+static _Alignas(4) BYTE attackPad[0x134];
+static DWORD *const seen = (DWORD *)(attackPad + 0x128);
+
+// One frame with these buttons, after which the game sees the given pressed and held ones.
+static BOOL attackFrame(DWORD pressed, DWORD held, int grip, DWORD seenPressed, DWORD seenHeld)
+{
+    DWORD native[3] = {pressed, held};
+    readAttackButtons(attackPad, native, NULL);
+    BOOL expected = hands.grip == grip && seen[0] == seenPressed && seen[1] == seenHeld;
+    applyGrip(testPlayer);
+    return expected && hands.grip == grip;
+}
+
+// Block or LT action from a power stance. The swap makes LB and LT the game's RB and RT.
+static int testStance(DWORD button)
+{
+    const DWORD native = button >> 1;
+    hands = (WeaponHands){.grip = GripStance};
+    PAD_CHECK(attackFrame(button, button, GripLeft, 0, 0)); // The grip changes first,
+    PAD_CHECK(attackFrame(0, button, GripLeft, 0, 0));      // the game applies it,
+    PAD_CHECK(attackFrame(0, button, GripLeft, native, native)); // and then the action starts.
+    for (int i = 0; i < 100; ++i) PAD_CHECK(attackFrame(0, button, GripLeft, 0, native));
+    PAD_CHECK(attackFrame(AttackRB, button | AttackRB, GripLeft, AttackLB, native | AttackLB));
+    PAD_CHECK(attackFrame(0, 0, GripLeft, 0, 0));
+    stanceUsed -= StanceReturnTime;
+    for (fixedHand = 0; fixedHand < 2; ++fixedHand) PAD_CHECK(attackFrame(0, 0, GripLeft, 0, 0));
+    fixedHand = -1;
+    PAD_CHECK(attackFrame(0, 0, GripStance, 0, 0) && attackFrame(0, 0, GripStance, 0, 0) && attackFrame(0, 0, GripStance, 0, 0));
+    PAD_CHECK(!stanceLowered && !stanceChanging && !stanceQueue);
+
+    // A tap still acts, also when it comes before the hands are free.
+    fixedHand = 0;
+    PAD_CHECK(attackFrame(button, button, GripStance, 0, 0) && attackFrame(0, 0, GripStance, 0, 0));
+    fixedHand = -1;
+    PAD_CHECK(attackFrame(0, 0, GripLeft, 0, 0) && attackFrame(0, 0, GripLeft, 0, 0));
+    PAD_CHECK(attackFrame(0, 0, GripLeft, native, native) && attackFrame(0, 0, GripLeft, 0, 0));
+    // An attack right afterwards uses both weapons again, once the power stance is back.
+    PAD_CHECK(attackFrame(AttackRB, AttackRB, GripStance, 0, 0) && attackFrame(0, 0, GripStance, 0, 0));
+    PAD_CHECK(attackFrame(0, 0, GripStance, AttackLB, AttackLB) && attackFrame(0, 0, GripStance, 0, 0));
+    // An old press is dropped.
+    fixedHand = 0;
+    PAD_CHECK(attackFrame(button, button, GripStance, 0, 0));
+    fixedHand = -1;
+    stanceQueued -= StanceQueueTime;
+    PAD_CHECK(attackFrame(0, 0, GripStance, 0, 0) && !stanceQueue);
+    // Turned off, the power stance returns too.
+    PAD_CHECK(attackFrame(button, button, GripLeft, 0, 0) && attackFrame(0, button, GripLeft, 0, 0));
+    PAD_CHECK(attackFrame(0, button, GripLeft, native, native));
+    eldenRingInputs = FALSE;
+    stanceUsed -= StanceReturnTime;
+    attackFrame(0, 0, GripStance, 0, 0);
+    PAD_CHECK(hands.grip == GripStance && !stanceLowered);
+    applyGrip(testPlayer);
+    PAD_CHECK(attackFrame(button, button, GripStance, button, button));
+    eldenRingInputs = TRUE;
+    return 0;
+}
+
+static int testAttackButtons(BYTE *game)
+{
+    DWORD native[3] = {AttackRB | Other, AttackRT, AttackLT};
+    PAD_CHECK(offsetof(WeaponHands, grip) == 0x10 && offsetof(WeaponHands, changed) == 0x35 && offsetof(WeaponHands, changing) == 0x3b);
+    hands.grip = GripStance;
+    *(BYTE **)(game + 0xd0) = NULL;
+    readAttackButtons(attackPad, native, NULL);
+    PAD_CHECK(!memcmp(seen, native, sizeof(native)));
+    *(BYTE **)(game + 0xd0) = testPlayer;
+    for (int on = 0; on < 2; ++on) {
+        eldenRingInputs = on;
+        for (int grip = 1; grip <= 6; ++grip) {
+            hands.grip = grip;
+            readAttackButtons(attackPad, native, NULL);
+            if (on && (grip == 2 || grip >= 5))
+                PAD_CHECK(seen[0] == (AttackLB | Other) && seen[1] == AttackLT && seen[2] == (grip == 2 ? AttackRT : 0));
+            else PAD_CHECK(!memcmp(seen, native, sizeof(native)));
+            PAD_CHECK(hands.grip == grip);
+        }
+    }
+    // A left weapon that the player two-handed stays there.
+    hands = (WeaponHands){.grip = GripLeft};
+    PAD_CHECK(attackFrame(AttackLB, AttackLB, GripLeft, AttackRB, AttackRB) && attackFrame(0, 0, GripLeft, 0, 0) && !stanceLowered);
+    return testStance(AttackLB) || testStance(AttackLT);
+}
 
 static int testEldenRing(BYTE *image)
 {
+    eldenRingInputs = TRUE;
     static const struct { DWORD rva; void *function; } doubles[] = {
         {0x5008e0, startMenuDouble}, {0x500790, dialogDouble}, {0x500420, noticeDouble}, {0x500b10, busyDouble},
         {0x194a30, talkDouble}, {0x34d930, stanceDouble}, {0x503620, textDouble},
-        {0x509510, setTextDouble}, {0xaf3f30, buttonsDouble}, {0x455710, stepDouble}
+        {0x509510, setTextDouble}, {0xaf3f30, buttonsDouble}, {0x455710, stepDouble},
+        {0x34e6f0, handsDouble}, {0x364e40, attackDouble}, {0x34d9b0, changeDouble}, {0x34f530, gripDouble}
     };
     for (size_t i = 0; i < ARRAYSIZE(doubles); ++i) PAD_CHECK(placeDouble(image + doubles[i].rva, doubles[i].function));
 
@@ -52,7 +159,7 @@ static int testEldenRing(BYTE *image)
     PAD_CHECK(watchedMode() == PadRaw);
     *(BYTE **)(image + 0x16148f0) = game;
     *(BYTE **)(game + 0x22e0) = frontend;
-    PAD_CHECK(watchedMode() == PadPlay);
+    PAD_CHECK(watchedMode() == PadPlay && !testAttackButtons(game));
     *(BYTE **)(game + 0x70) = events;
     PAD_CHECK(watchedMode() == PadPlay);
     *(BYTE **)(events + 0x18) = guide;

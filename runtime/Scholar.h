@@ -134,8 +134,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image)) return FALSE;
-    if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image) || !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
@@ -178,7 +177,7 @@ static BOOL installPresentation(BYTE *image)
         !installCalls(image, wearStubs, durabilityCalls, ARRAYSIZE(durabilityCalls)) ||
         !installCalls(image, auraStubs, auraCalls, ARRAYSIZE(auraCalls)) ||
         !installCalls(image, ammoStubs, ammoCalls, ARRAYSIZE(ammoCalls)) ||
-        !installEldenRing(image, eldenRingStubs) || !installBindingRing(image, bindingStub) ||
+        !installCalls(image, eldenRingStubs, eldenRingCalls, ARRAYSIZE(eldenRingCalls)) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));
     site[0] = 0xff; site[1] = 0x15;

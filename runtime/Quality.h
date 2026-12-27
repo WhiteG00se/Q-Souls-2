@@ -15,7 +15,7 @@ extern "C" int lowerLevel(int cap, BOOL apply);
 extern "C" int pageDirection(void);
 extern "C" BOOL resetPressed(void);
 
-extern "C" volatile LONG durabilityRework, hideAuras, keepAmmo, levelCap;
+extern "C" volatile LONG durabilityRework, hideAuras, keepAmmo, eldenRingInputs, levelCap;
 
 namespace {
 constexpr int rates[] = {30,60,120};
@@ -40,11 +40,12 @@ Option options[] = {
     {L"Damage Number Size",damageResolutions,ARRAYSIZE(damageResolutions),0,0},
     {L"Durability Rework",switches,ARRAYSIZE(switches),0,0},
     {L"Hide Aura Effects",switches,ARRAYSIZE(switches),1,1},
-    {L"Arrows & Bolts aren't consumed",switches,ARRAYSIZE(switches),1,1}
+    {L"Arrows & Bolts aren't consumed",switches,ARRAYSIZE(switches),1,1},
+    {L"Elden Ring Inputs+",switches,ARRAYSIZE(switches),0,0}
 };
 constexpr int optionCount = ARRAYSIZE(options);
 // The New Game cycle belongs to the character, so its row follows the saved options.
-constexpr int durabilityRow = 4, auraRow = 5, ammoRow = 6, capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
+constexpr int durabilityRow = 4, auraRow = 5, ammoRow = 6, eldenRow = 7, capRow = optionCount, cycleRow = optionCount+1, rowCount = optionCount+2;
 constexpr int highestLevel = 838;
 int editedCap; // Only takes effect once confirmed.
 ULONGLONG promptClosed;
@@ -123,6 +124,7 @@ void applySettings()
     InterlockedExchange(&durabilityRework,options[durabilityRow].value());
     InterlockedExchange(&hideAuras,options[auraRow].value());
     InterlockedExchange(&keepAmmo,options[ammoRow].value());
+    InterlockedExchange(&eldenRingInputs,options[eldenRow].value());
     cameraFov=options[1].value()*0.01745329252f;
     cameraScale=options[2].value()/100.f;
     damageScale=options[3].value()/720.f;
@@ -275,6 +277,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
             L"Icons, weapon buffs and ailments stay visible." :
         row==ammoRow ? L"Firing bows, greatbows and crossbows does not consume arrows or bolts. "
             L"You still need at least 1 equipped." :
+        row==eldenRow ? L"Tap Y to interact, hold Y + RB / LB to two-hand the right / left weapon, or both for a power stance. "
+            L"Two-handed left weapons and power stances attack with RB / RT and block with LB." :
         row==durabilityRow ?
             L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
             L"Special attacks still cost durability. Protection rings still break on death. "

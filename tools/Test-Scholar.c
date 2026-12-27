@@ -499,10 +499,7 @@ int wmain(int argc, wchar_t **argv)
     for (WORD i=0; i<nt->FileHeader.NumberOfSections; ++i,++section)
         memcpy(image+section->VirtualAddress, view+section->VirtualAddress, section->Misc.VirtualSize);
     UnmapViewOfFile(view); CloseHandle(map); CloseHandle(exe);
-    image[0x508e97] ^= 1; // Another mod's prompt hook matters only while the toggle is on.
-    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"0");
-    CHECK(scholarLayout(image, size, base));
-    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
+    image[0x508e97] ^= 1; // another mod's prompt hook
     CHECK(!scholarLayout(image, size, base));
     image[0x508e97] ^= 1;
     CHECK(scholarLayout(image, size, base));
@@ -522,9 +519,6 @@ int wmain(int argc, wchar_t **argv)
     CHECK(*factory==oldFactory && *device==oldDevice);
     CHECK(!testFallDamage(image));
     CHECK(!testInfiniteRespawns(image));
-    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"0");
-    CHECK(installEldenRing(image, NULL) && eldenRingLayout(image) && !hookEldenRingPad());
-    SetEnvironmentVariableW(L"QSOULS_ELDEN_RING_INPUTS", L"1");
     CHECK(findImportInImage(image,"xinput1_3.dll",MAKEINTRESOURCEA(2)));
     singleWear=recordSingleWear;
     groupWear=recordWear;

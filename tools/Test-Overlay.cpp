@@ -72,9 +72,10 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     WritePrivateProfileStringW(L"Quality",L"Durability Rework",nullptr,ini);
     WritePrivateProfileStringW(L"Quality",L"Hide Aura Effects",nullptr,ini);
     WritePrivateProfileStringW(L"Quality",L"Arrows & Bolts aren't consumed",nullptr,ini);
+    WritePrivateProfileStringW(L"Quality",L"Elden Ring Inputs+",nullptr,ini);
     WritePrivateProfileStringW(L"Quality",L"Level Cap",nullptr,ini);
     REQUIRE(!initializeQuality(temporary,image));
-    REQUIRE(!durabilityRework && hideAuras==1 && keepAmmo==1);
+    REQUIRE(!durabilityRework && hideAuras==1 && keepAmmo==1 && !eldenRingInputs);
     REQUIRE(image[0x49cafb]==0xe9 && image[0x49b17f]==0xe9 && image[0x66c23]==0xe9);
     // Replace native calls: the test never executes game code.
     static BYTE game[0xb0], data[0xc8], status[0x70], events[0x28], eventFlags[1];
@@ -128,13 +129,14 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         if (i==durabilityRow) REQUIRE(!durabilityRework);
         if (i==auraRow) REQUIRE(!hideAuras);
         if (i==ammoRow) REQUIRE(!keepAmmo);
+        if (i==eldenRow) REQUIRE(!eldenRingInputs);
         for (int j=0;j<25;++j) REQUIRE(input(0,8));
         REQUIRE(choice.index==choice.count-1 && !saveError);
         if (choice.values==switches) REQUIRE(renderer.draw(chain.p,true)==S_OK);
         REQUIRE((int)GetPrivateProfileIntW(L"Quality",choice.key,0,qualityPath)==choice.value());
         REQUIRE(input(0,2));
     }
-    REQUIRE(durabilityRework==1 && hideAuras==1 && keepAmmo==1);
+    REQUIRE(durabilityRework==1 && hideAuras==1 && keepAmmo==1 && eldenRingInputs==1);
     // The level cap only takes effect once confirmed.
     auto turnPage=[&](int direction) { page=0; input(0,0); page=direction; return input(0,0) && input(0,0); };
     auto savedCap=[&]() { return (int)GetPrivateProfileIntW(L"Quality",L"Level Cap",-1,qualityPath); };
