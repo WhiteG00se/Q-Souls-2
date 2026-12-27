@@ -15,6 +15,7 @@
 #include "Ammo.h"
 #include "SellDuplicates.h"
 #include "UpgradeEquipment.h"
+#include "OptimizeArmor.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -45,6 +46,7 @@ static ListUpdate updateList;
 static void (*confirmList)(BYTE *, unsigned);
 static EnterState leaveList, cancelList;
 extern void openQuality(void *group);
+extern void openArmor(void *group);
 extern void openConfirm(void *group, const SellText *text, unsigned souls);
 extern void openUpgradeConfirm(void *group, const SellText *text, unsigned items);
 extern BOOL confirmQuality(void *group);
@@ -72,6 +74,10 @@ static void onListConfirm(BYTE *group, unsigned index)
         }
         if (label == text->upgrade) {
             openUpgradeConfirm(group, text, upgradeableItems(FALSE));
+            return;
+        }
+        if (label == armorLabel(scholarLanguage())) {
+            openArmor(group);
             return;
         }
         if (label == text->duplicates) {
@@ -114,6 +120,7 @@ static const struct {
     {0x10ae1a0, 0x1c1a0, (void **)&cancelList, onListCancel},
     {0x10ae200, 0x1d060, (void **)&leaveList, onListLeave},
     {0x10ae260, 0x1c320, (void **)&confirmList, onListConfirm},
+    {0x10b4980, 0x950a0, NULL, onEquipHelp},
     {0x10bd960, 0xfd980, NULL, skipLogo},
     {0x10bda00, 0xfda10, (void **)&enterMain, onMain},
     {0x10bda70, 0xfde90, (void **)&enterTopMenu, onTopMenu},
@@ -127,7 +134,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image)) return FALSE;
     if (eldenRingInputs() && !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;

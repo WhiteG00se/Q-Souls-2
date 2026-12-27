@@ -6,6 +6,7 @@ void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-RiposteSpells.h"
 #include "Test-SellDuplicates.h"
 #include "Test-UpgradeEquipment.h"
+#include "Test-OptimizeArmor.h"
 #include "Test-LowerLevel.h"
 #include "Test-AuraEffects.h"
 
@@ -53,6 +54,10 @@ static int testQualityRow(void)
     *(const wchar_t **)(item+0x10)=torchLabel(scholarLanguage());
     onListConfirm(group,2);
     CHECK(forwarded==2 && cancelled==1);
+    *(const wchar_t **)(item+0x10)=armorLabel(scholarLanguage());
+    onListConfirm(group,2);
+    CHECK(forwarded==2 && qualityInput(group,0,back));
+    CHECK(!qualityInput(group,0,back));
     *(const wchar_t **)(item+0x10)=qualityLabel;
     onListConfirm(group,2);
     closeQuality(group);
@@ -70,8 +75,12 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
         CHECK(address >= base && address-base < 0x1588140);
         CHECK(!wcscmp((wchar_t *)(image + (address-base)), languages[i]));
         CHECK(*levelTitle(i));
+        CHECK(*armorLabel(i));
         CHECK(*torchLabel(i));
     }
+    CHECK(!wcscmp(armorLabel(1), L"Optimize Armor"));
+    CHECK(!wcscmp(armorLabel(3), L"Rüstung optimieren"));
+    CHECK(!wcscmp(armorLabel(99), armorLabel(1)));
     CHECK(!wcscmp(torchLabel(1), L"Light Torch"));
     CHECK(!wcscmp(torchLabel(3), L"Fackel anzünden"));
     CHECK(!wcscmp(torchLabel(99), torchLabel(1)));
@@ -548,8 +557,34 @@ int wmain(int argc, wchar_t **argv)
         keepAmmo = previous;
     }
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
-    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates() && !testUpgradeEquipment());
+    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates() && !testUpgradeEquipment() && !testOptimizeArmorEndToEnd());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
+    {
+        CHECK(parseArmorTenths(L"0.5", 99) == 5 && parseArmorTenths(L"3.1", 99) == 31 && parseArmorTenths(L"bad", 7) == 7);
+        _Alignas(16) BYTE info[0xb0] = {0};
+        *(float *)(info + 0x00) = 100.0f; // phys
+        *(float *)(info + 0x18) = 50.0f;  // fire (+0x18)
+        *(float *)(info + 0x14) = 20.0f;  // lightning (+0x14)
+        *(float *)(info + 0x34) = 10.0f;  // poise (+0x34)
+        LONG tenths[ArmorStatCount] = {0, 0, 0, 0, 12, 8, 0, 20, 0, 0, 0, 0};
+        // 100 + 50*1.2 + 20*0.8 + 10*2.0 = 100 + 60 + 16 + 20 = 196.
+        CHECK(fabs(ds2ArmorScore(info, tenths) - 196.0) < 1e-4);
+        ArmorCandidate h[] = {{5.0f, 30.0, 1}, {10.0f, 55.0, 2}};
+        ArmorCandidate b[] = {{10.0f, 60.0, 3}, {15.0f, 80.0, 4}};
+        ArmorCandidate a[] = {{4.0f, 20.0, 5}, {8.0f, 45.0, 6}};
+        ArmorCandidate l[] = {{6.0f, 25.0, 7}, {12.0f, 50.0, 8}};
+        const ArmorCandidate *slots[4] = {h, b, a, l};
+        int counts[4] = {2, 2, 2, 2}, chosen[4];
+        CHECK(solveArmorSlots(slots, counts, 40.0f, 100.0f, 70, chosen));
+        CHECK(chosen[0] == 2 && chosen[1] == 3 && chosen[2] == 6 && chosen[3] == -1);
+        l[0].score = 30.0;
+        CHECK(solveArmorSlots(slots, counts, 40.0f, 100.0f, 70, chosen));
+        CHECK(chosen[0] == 1 && chosen[1] == 3 && chosen[2] == 6 && chosen[3] == 7);
+        l[0].score = 25.0;
+        int partial[4] = {2, 0, 2, 2};
+        CHECK(solveArmorSlots(slots, partial, 50.0f, 100.0f, 70, chosen) && chosen[1] == -1);
+        CHECK(!solveArmorSlots(slots, counts, 71.0f, 100.0f, 70, chosen));
+    }
     CHECK(!testLevelCursor() && !testLevel() && !testLowerLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
     CHECK(image[0xf3124d]==0xff && image[0xf3124e]==0x15);

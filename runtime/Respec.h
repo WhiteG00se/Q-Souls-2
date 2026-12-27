@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include "SellText.h"
+#include "ArmorText.h"
 
 static BYTE *scholarBase;
 #define NATIVE(rva, result, ...) ((result (*)(__VA_ARGS__))(scholarBase + (rva)))
@@ -299,7 +300,7 @@ static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const
 static const wchar_t *torchLabel(unsigned language);
 static BOOL canLightTorch(void);
 
-// Appends our six bonfire rows alongside up to six native rows (list capacity is 256).
+// Appends our seven bonfire rows alongside up to six native rows (list capacity is 256).
 static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
 {
     AppendRow append = (AppendRow)(scholarBase + 0x2b240);
@@ -318,6 +319,7 @@ static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
     append(menu, text->duplicates, &none);
     addSubmenu(append, menu, text->items, native, openSell);
     append(menu, qualityLabel, &none);
+    append(menu, armorLabel(scholarLanguage()), &none);
     append(menu, torchLabel(scholarLanguage()), &none);
     return NATIVE(0x2c680, void *, void *, BYTE)(menu, (BYTE)canLightTorch());
 }

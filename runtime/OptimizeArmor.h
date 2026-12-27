@@ -1,0 +1,183 @@
+#pragma once
+#include "ArmorOptimizer.h"
+#include "SellDuplicates.h"
+
+// Equipment overview screen SELECT hook: optimizes empty armor slots without exceeding target equip weight %.
+enum {
+    ScholarArmorSlotStart = 6,
+    ScholarSymbolOfAvarice = 21710100,
+    ScholarConfirmSound = 0x5f5e10e,
+    ScholarErrorSound = 0x5f5e119
+};
+
+typedef struct {
+    BYTE kind, padding;
+    uint16_t uid, extra;
+} ArmorItemRef;
+_Static_assert(sizeof(ArmorItemRef) == 6, "Scholar item reference size");
+
+static double ds2ArmorScore(const BYTE *info, const LONG tenths[ArmorStatCount])
+{
+    float phys = *(const float *)(info + 0x00);
+    // Armor stat struct order: Phys(+00), Strike(+04), Slash(+08), Thrust(+0c),
+    // Magic(+10), Lightning(+14), Fire(+18), Dark(+1c), Poison(+20), Bleed(+24),
+    // Petrify(+2c), Curse(+30), Poise(+34).
+    float stats[ArmorStatCount] = {
+        *(const float *)(info + 0x04),
+        *(const float *)(info + 0x08),
+        *(const float *)(info + 0x0c),
+        *(const float *)(info + 0x10),
+        *(const float *)(info + 0x18),
+        *(const float *)(info + 0x14),
+        *(const float *)(info + 0x1c),
+        *(const float *)(info + 0x34),
+        *(const float *)(info + 0x20),
+        *(const float *)(info + 0x24),
+        *(const float *)(info + 0x2c),
+        *(const float *)(info + 0x30)
+    };
+    return scoreArmorStats(phys, stats, tenths);
+}
+
+static void playScholarEquipSound(BOOL ok)
+{
+    if (ok) {
+        _Alignas(16) BYTE sound[0x28] = {0};
+        ((void (*)(BYTE *, int))(scholarBase + 0x40e70))(sound, ScholarConfirmSound);
+        ((void (*)(BYTE *))(scholarBase + 0xafe4a0))(sound);
+    } else {
+        uint64_t code = (uint64_t)ScholarErrorSound | (0x80000001ULL << 32);
+        ((void (*)(uint64_t))(scholarBase + 0x40f90))(code);
+    }
+}
+
+static BOOL optimizeScholarArmor(BYTE *equipTop)
+{
+    BYTE *manager = *(BYTE **)(scholarBase + 0x16148f0);
+    if (!manager) return FALSE;
+    BYTE *bagHolder = *(BYTE **)(manager + 0xa8);
+    BYTE *inventory = bagHolder ? *(BYTE **)(bagHolder + 0x10) : NULL;
+    BYTE *bag = spellBag(manager);
+    BYTE *player = *(BYTE **)(manager + 0xd0);
+    BYTE *frontend = *(BYTE **)(manager + 0x22e0);
+    if (!bag || !player || !frontend) return FALSE;
+
+    void *playerRef = player;
+    void *pair[2] = {NULL, NULL};
+    ((void *(*)(void *, void *))(scholarBase + 0x1009f0))(&playerRef, pair);
+    void *playerEquip = pair[1];
+    BYTE *playerStats = ((BYTE *(*)(BYTE *))(scholarBase + 0x4ffb20))(frontend);
+    if (!pair[0] || !playerEquip || !playerStats) return FALSE;
+
+    BYTE **equipped = (BYTE **)(bag + 0x25830);
+    BOOL empty[4] = {FALSE, FALSE, FALSE, FALSE};
+    BOOL anyEmpty = FALSE;
+    for (int s = 0; s < 4; ++s) {
+        empty[s] = equipped[ScholarArmorSlotStart + s] == NULL;
+        if (empty[s]) anyEmpty = TRUE;
+    }
+    if (!anyEmpty) return FALSE;
+
+    typedef float (*WeightFn)(void *);
+    float currentWeight = ((WeightFn)(scholarBase + 0x34b390))(playerEquip) +
+                          ((WeightFn)(scholarBase + 0x34b2e0))(playerEquip) +
+                          ((WeightFn)(scholarBase + 0x34b340))(playerEquip);
+    _Alignas(16) BYTE statOut[0x100] = {0};
+    ((BYTE *(*)(void *, BYTE *))(scholarBase + 0x101010))(pair, statOut);
+    float maxLoad = *(float *)(statOut + 0x1c);
+
+    int targetPercent = InterlockedCompareExchange(&armorTargetPercent, 0, 0);
+    LONG tenths[ArmorStatCount];
+    for (int i = 0; i < ArmorStatCount; ++i)
+        tenths[i] = InterlockedCompareExchange(&armorStatTenths[i], 0, 0);
+
+    ArmorCandidate *lists[4] = {NULL, NULL, NULL, NULL};
+    int counts[4] = {0, 0, 0, 0};
+    BOOL equippedAny = FALSE;
+    for (int s = 0; s < 4; ++s) {
+        if (!empty[s]) continue;
+        lists[s] = (ArmorCandidate *)malloc((size_t)BagSlots * sizeof(ArmorCandidate));
+        if (!lists[s]) goto cleanup;
+    }
+
+    int effStr = *(int *)(playerStats + 0xc0);
+    int effDex = *(int *)(playerStats + 0xd8);
+    int effInt = *(int *)(playerStats + 0xf0);
+    int effFth = *(int *)(playerStats + 0x108);
+    void (*getReqs)(const ArmorItemRef *, int *) = (void (*)(const ArmorItemRef *, int *))(scholarBase + 0x380b0);
+    void *(*getInfo)(const ArmorItemRef *, BYTE *) = (void *(*)(const ArmorItemRef *, BYTE *))(scholarBase + 0x35190);
+
+    for (int i = 0; i < BagSlots; ++i) {
+        BYTE *slot = bagSlot(bag, i);
+        if (!isCarried(slot) || (slot[0x1f] & BagEquipped)) continue;
+        BYTE cat = slot[0x1e];
+        if (cat < 2 || cat > 5) continue;
+        int s = cat - 2;
+        if (!empty[s] || spellId(slot) == ScholarSymbolOfAvarice) continue;
+        ArmorItemRef ref = {0, 0, *(uint16_t *)(slot + 0x1c), 0};
+        int req[4] = {0, 0, 0, 0};
+        getReqs(&ref, req);
+        if (effStr < req[0] || effDex < req[1] || effInt < req[2] || effFth < req[3]) continue;
+        _Alignas(16) BYTE info[0xb0] = {0};
+        getInfo(&ref, info);
+        if (!info[0xac] || *(float *)(info + 0x8c) <= 0.0f) continue;
+        ArmorCandidate c;
+        c.weight = *(float *)(info + 0x94);
+        c.score = ds2ArmorScore(info, tenths);
+        c.token = i;
+        lists[s][counts[s]++] = c;
+    }
+
+    const ArmorCandidate *const constLists[4] = {lists[0], lists[1], lists[2], lists[3]};
+    int chosen[4];
+    if (solveArmorSlots(constLists, counts, currentWeight, maxLoad, targetPercent, chosen)) {
+        void (*equipSlot)(BYTE *, int, BYTE *) = (void (*)(BYTE *, int, BYTE *))(scholarBase + 0x1ac510);
+        for (int s = 0; s < 4; ++s) {
+            if (chosen[s] >= 0) {
+                equipSlot(inventory, ScholarArmorSlotStart + s, bagSlot(bag, chosen[s]));
+                equippedAny = TRUE;
+            }
+        }
+        if (equippedAny) {
+            equipTop[0x52a] = 1;
+            ((void (*)(BYTE *))(scholarBase + 0x97150))(equipTop);
+            ArmorItemRef emptyRef = {0, 0, 0xffff, 0};
+            ((void (*)(BYTE *, const ArmorItemRef *))(scholarBase + 0x8f7c0))(equipTop + 0x1ff8, &emptyRef);
+        }
+    }
+
+cleanup:
+    for (int s = 0; s < 4; ++s) free(lists[s]);
+    return equippedAny;
+}
+
+static void onEquipHelp(BYTE *equipTop)
+{
+    typedef BYTE (*IsActive)(BYTE *);
+    if (!equipTop || !((IsActive)(*(void ***)equipTop)[0x48 / 8])(equipTop)) return;
+    BYTE *manager = *(BYTE **)(scholarBase + 0x16148f0);
+    BYTE *frontend = manager ? *(BYTE **)(manager + 0x22e0) : NULL;
+    if (!frontend || ((BYTE (*)(BYTE *))(scholarBase + 0x500770))(frontend)) return;
+    playScholarEquipSound(optimizeScholarArmor(equipTop));
+}
+
+static BOOL optimizeArmorLayout(BYTE *image)
+{
+    return !memcmp(image + 0x950a0, "\x40\x53\x48\x83\xec\x20\x48\x8b\x01\x48\x8b\xd9\xff\x50\x48\x84", 16) &&
+           !memcmp(image + 0x95160, "\x40\x53\x48\x83\xec\x50\x48\x8b\x05\xe3\xca\x54\x01\x48\x33\xc4", 16) &&
+           !memcmp(image + 0x97150, "\x40\x55\x41\x54\x41\x56\x41\x57\x48\x8d\xac\x24", 12) &&
+           !memcmp(image + 0x8f7c0, "\x40\x55\x56\x57\x41\x54\x41\x57\x48\x8d\xac\x24", 12) &&
+           !memcmp(image + 0x35190, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x48\x89", 12) &&
+           !memcmp(image + 0x380b0, "\x40\x53\x48\x81\xec\xe0\x00\x00\x00\x48\x8b\x05", 12) &&
+           !memcmp(image + 0x1ac510, "\x48\x8b\x49\x10\xe9\x67\xb6\xff\xff", 9) &&
+           !memcmp(image + 0x1009f0, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xec\x20\x48", 16) &&
+           !memcmp(image + 0x101010, "\x40\x53\x48\x83\xec\x20\x33\xc0\x48\x8b\xda\x48\x89\x02\x48\x89", 16) &&
+           !memcmp(image + 0x34b2e0, "\x48\x8b\x81\x98\x02\x00\x00\x0f\x57\xc9\x48\x85", 12) &&
+           !memcmp(image + 0x34b340, "\x48\x8b\x81\xd0\x03\x00\x00\x0f\x57\xc9\x48\x85", 12) &&
+           !memcmp(image + 0x34b390, "\x48\x8b\x41\x58\x0f\x57\xc9\x48\x85\xc0\x74\x0c", 12) &&
+           !memcmp(image + 0x4ffb20, "\x48\x8b\x81\x38\x01\x00\x00\xc3", 8) &&
+           !memcmp(image + 0x500770, "\x48\x8b\x89\xf0\x00\x00\x00\x48\x85\xc9\x0f\x85", 12) &&
+           !memcmp(image + 0x40e70, "\x48\x89\x5c\x24\x18\x57\x48\x81\xec\x40\x01\x00", 12) &&
+           !memcmp(image + 0x40f90, "\x48\x89\x4c\x24\x08\x53\x48\x83\xec\x20\x48\x8d", 12) &&
+           !memcmp(image + 0xafe4a0, "\x48\x8d\x05\xa9\x7f\x6d\x00\x48\x89\x01\xc3", 11);
+}

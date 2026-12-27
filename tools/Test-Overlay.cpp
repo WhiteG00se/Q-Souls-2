@@ -242,6 +242,31 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     openQuality(image);
     REQUIRE(!confirming && confirmQuality(image) && qualityOwner && sales==1);
     closeQuality(image);
+    // Optimize Armor panel: rendering, defaults, D-pad 1%/0.1x, LB/RB 10%/1.0x, INI persistence.
+    WritePrivateProfileStringW(L"OptimizeArmor",nullptr,nullptr,ini);
+    loadArmorSettings(ini);
+    REQUIRE(armorTargetPercent==70 && armorStatTenths[4]==12 && armorStatTenths[7]==20);
+    openArmor(image);
+    REQUIRE(armorMode && renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(input(0,4) && armorTargetPercent==69 && GetPrivateProfileIntW(L"OptimizeArmor",L"EquipWeightPercent",0,ini)==69);
+    REQUIRE(turnPage(-1) && armorTargetPercent==59 && turnPage(1) && armorTargetPercent==69);
+    REQUIRE(input(0,2) && row==1); // Strike Defense (default 0.3x)
+    REQUIRE(input(0,8) && armorStatTenths[0]==4 && turnPage(1) && armorStatTenths[0]==14 && turnPage(-1) && armorStatTenths[0]==4);
+    loadArmorSettings(ini);
+    REQUIRE(armorTargetPercent==69 && armorStatTenths[0]==4);
+    REQUIRE(confirmQuality(image) && armorMode && qualityOwner==image);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    {
+        HDC dc=CreateCompatibleDC(nullptr);
+        HFONT font=CreateFontW(-26,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_ROMAN,L"Times New Roman");
+        HGDIOBJ previous=SelectObject(dc,font);
+        RECT box={0,0,26*21,0};
+        DrawTextW(dc,L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Press SELECT on Equipment screen to equip empty armor slots.",-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
+        SelectObject(dc,previous); DeleteObject(font); DeleteDC(dc);
+        REQUIRE(box.bottom<=armorPanelHeight(26)-26*30);
+    }
+    REQUIRE(cancelQuality(image) && !armorMode && !qualityOwner);
     active=0;
     for (int fps:rates) {
         options[0].select(fps);

@@ -32,8 +32,8 @@ static void testAddSouls(BYTE *status, unsigned souls)
     soulsEarned += souls;
 }
 
-static const wchar_t *rowLabels[8];
-static BonfireAction *rowActions[8];
+static const wchar_t *rowLabels[9];
+static BonfireAction *rowActions[9];
 static int rowCount;
 static BonfireAction newActions[2];
 static int newActionCount;
@@ -86,17 +86,18 @@ static int testSellRows(void)
     *(DWORD *)(scholarBase + 0x1616cb8) = 3;
     torchAllowed = 1;
     torchVisible = -1;
-    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 7 && torchVisible == 1);
+    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 8 && torchVisible == 1);
     CHECK(rowLabels[0] == levelTitle(3) && rowActions[0]->invoke == openLevel);
     CHECK(!wcscmp(rowLabels[1], L"Attune spells") && rowActions[1] == &native);
     CHECK(rowLabels[2] == sellText(3)->upgrade && !rowActions[2]);
     CHECK(rowLabels[3] == sellText(3)->duplicates && !rowActions[3] && rowLabels[5] == qualityLabel && !rowActions[5]);
-    CHECK(rowLabels[6] == torchLabel(3) && !rowActions[6]);
+    CHECK(rowLabels[6] == armorLabel(3) && !rowActions[6]);
+    CHECK(rowLabels[7] == torchLabel(3) && !rowActions[7]);
     CHECK(!wcscmp(rowLabels[4], L"Gegenstände verkaufen") && rowActions[4]->invoke == openSell);
     CHECK(rowActions[4]->scene == scene && rowActions[4]->vtable == sellBag && rowActions[4]->references == 1);
     rowCount = 0;
     torchAllowed = 0;
-    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 5 && newActionCount == 2 && torchVisible == 0);
+    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 6 && newActionCount == 2 && torchVisible == 0);
     CHECK(bonfireGroup(scene, newActions, SellSubmenu) == scene + 0x300); // The item box's layout pair
     for (unsigned i = 0; i < 12; ++i) {
         const SellText *text = sellText(i);
