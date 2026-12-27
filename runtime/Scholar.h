@@ -17,6 +17,8 @@
 #include "SellDuplicates.h"
 #include "UpgradeEquipment.h"
 #include "OptimizeArmor.h"
+#define BURN_BOSS_SOULS_RUNTIME
+#include "BurnBossSouls.h"
 
 // Scholar x64. Validate each original vtable target before changing any entry.
 typedef void (*EnterState)(void *);
@@ -50,6 +52,7 @@ extern void openQuality(void *group);
 extern void openArmor(void *group);
 extern void openConfirm(void *group, const SellText *text, unsigned souls);
 extern void openUpgradeConfirm(void *group, const SellText *text, unsigned items);
+extern void openBurnBossSouls(void *group, const wchar_t *title);
 extern BOOL confirmQuality(void *group);
 extern BOOL cancelQuality(void *group);
 extern void closeQuality(void *group);
@@ -83,6 +86,10 @@ static void onListConfirm(BYTE *group, unsigned index)
         }
         if (label == text->duplicates) {
             openConfirm(group, text, surplusSouls(FALSE));
+            return;
+        }
+        if (label == burnBossSoulsLabel(scholarLanguage())) {
+            openBurnBossSouls(group, label);
             return;
         }
         if (label == torchLabel(scholarLanguage())) {
@@ -135,7 +142,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !infuseLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image) || !eldenRingLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !infuseLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image) || !burnBossSoulsLayout(image) || !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)

@@ -1,4 +1,5 @@
 // Off-screen software rendering, no game process.
+#include "../runtime/BurnBossSouls.h"
 static int sales, upgrades;
 extern "C" void countSale(void) { ++sales; }
 extern "C" void countUpgrade(void) { ++upgrades; }
@@ -14,10 +15,47 @@ extern "C" int testLower(int cap, int apply)
 }
 extern "C" int testPage(void) { return page; }
 extern "C" BOOL testReset(void) { return resetBtn; }
+static int mockSoulCounts[2] = {2, 1};
+static int mockBurnCalls = 0;
+static const BossSoulRecipe mockSoulRecipes[2] = {
+    {64020000, 6000, L"Dragonrider Soul", 4, {
+        {3290000, L"Dragonrider's Halberd"},
+        {4240000, L"Dragonrider Bow"},
+        {5330000, L"Dragonrider Twinblade"},
+        {11560000, L"Dragonrider Greatshield"}}},
+    {64200000, 15000, L"Soul of Velstadt", 2, {
+        {32230000, L"Sacred Oath"},
+        {2750000, L"Sacred Chime Hammer"}}}
+};
+extern "C" int testListHeldBossSouls(int *indices, int *counts, int capacity)
+{
+    int found = 0;
+    for (int i = 0; i < 2 && found < capacity; ++i) {
+        if (mockSoulCounts[i] <= 0) continue;
+        indices[found] = i;
+        counts[found] = mockSoulCounts[i];
+        ++found;
+    }
+    return found;
+}
+extern "C" const BossSoulRecipe *testBossSoulRecipe(int index)
+{
+    return index >= 0 && index < 2 ? &mockSoulRecipes[index] : nullptr;
+}
+extern "C" BOOL testBurnBossSoul(int index)
+{
+    if (index < 0 || index >= 2 || mockSoulCounts[index] <= 0) return FALSE;
+    --mockSoulCounts[index];
+    ++mockBurnCalls;
+    return TRUE;
+}
 #define playerLevel testLevel
 #define lowerLevel testLower
 #define pageDirection testPage
 #define resetPressed testReset
+#define listHeldBossSouls testListHeldBossSouls
+#define bossSoulRecipe testBossSoulRecipe
+#define burnBossSoul testBurnBossSoul
 #include "../runtime/TitleOverlay.cpp"
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
@@ -276,6 +314,27 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         REQUIRE(box.bottom<=armorPanelHeight(26)-26*30);
     }
     REQUIRE(cancelQuality(image) && !armorMode && !qualityOwner);
+    // Burn Boss Souls panel: switch left/right with wrap, burn stack, burn last, render empty, close with B.
+    mockSoulCounts[0]=2; mockSoulCounts[1]=1; mockBurnCalls=0;
+    openBurnBossSouls(image, L"Burn Boss Souls");
+    REQUIRE(qualityOwner==image && burning && heldSoulCount==2 && burnIndex==0);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(input(0,8) && burnIndex==1);
+    REQUIRE(input(0,8) && burnIndex==0);
+    REQUIRE(input(0,4) && burnIndex==1);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    // Confirm burns Velstadt (1 -> 0); clamps back to Dragonrider (index 0).
+    REQUIRE(confirmQuality(image) && mockBurnCalls==1 && mockSoulCounts[1]==0 && heldSoulCount==1 && burnIndex==0);
+    REQUIRE(wcsstr(burnStatus, L"Soul of Velstadt") != nullptr && renderer.draw(chain.p,true)==S_OK);
+    // Confirm burns Dragonrider (2 -> 1); stays on Dragonrider.
+    REQUIRE(confirmQuality(image) && mockBurnCalls==2 && mockSoulCounts[0]==1 && heldSoulCount==1 && burnIndex==0);
+    // Confirm burns last Dragonrider (1 -> 0); empty state renders cleanly.
+    REQUIRE(confirmQuality(image) && mockBurnCalls==3 && mockSoulCounts[0]==0 && heldSoulCount==0);
+    REQUIRE(renderer.draw(chain.p,true)==S_OK);
+    REQUIRE(cancelQuality(image) && !qualityOwner && !burning);
+    openBurnBossSouls(image, L"Burn Boss Souls");
+    REQUIRE(qualityOwner==image && burning && heldSoulCount==0);
+    REQUIRE(input(0x200,0) && !qualityOwner && !burning);
     active=0;
     for (int fps:rates) {
         options[0].select(fps);

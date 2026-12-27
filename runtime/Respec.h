@@ -302,10 +302,11 @@ static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const
 }
 
 static const wchar_t *torchLabel(unsigned language);
+static const wchar_t *burnBossSoulsLabel(unsigned language);
 static BOOL canLightTorch(void);
 static const wchar_t *infuseLabel(unsigned language);
 
-// Appends our eight bonfire rows alongside up to six native rows (list capacity is 256).
+// Appends our nine bonfire rows alongside up to six native rows (list capacity is 256).
 static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
 {
     AppendRow append = (AppendRow)(scholarBase + 0x2b240);
@@ -324,6 +325,7 @@ static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
     append(menu, text->upgrade, &none);
     append(menu, text->duplicates, &none);
     addSubmenu(append, menu, text->items, native, openSell);
+    append(menu, burnBossSoulsLabel(scholarLanguage()), &none);
     append(menu, qualityLabel, &none);
     append(menu, armorLabel(scholarLanguage()), &none);
     append(menu, torchLabel(scholarLanguage()), &none);

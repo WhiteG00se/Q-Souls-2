@@ -9,6 +9,7 @@ void initializeControllerHelper(const wchar_t *root) { (void)root; }
 #include "Test-OptimizeArmor.h"
 #include "Test-LowerLevel.h"
 #include "Test-AuraEffects.h"
+#include "Test-BurnBossSouls.h"
 
 static unsigned forwarded;
 static void testConfirm(BYTE *group, unsigned index) { if (group) forwarded=index+1; }
@@ -58,6 +59,10 @@ static int testQualityRow(void)
     onListConfirm(group,2);
     CHECK(forwarded==2 && qualityInput(group,0,back));
     CHECK(!qualityInput(group,0,back));
+    *(const wchar_t **)(item+0x10)=burnBossSoulsLabel(scholarLanguage());
+    onListConfirm(group,2);
+    CHECK(forwarded==2 && qualityInput(group,0,back));
+    CHECK(!qualityInput(group,0,back));
     *(const wchar_t **)(item+0x10)=qualityLabel;
     onListConfirm(group,2);
     closeQuality(group);
@@ -78,6 +83,7 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
         CHECK(*armorLabel(i));
         CHECK(*torchLabel(i));
         CHECK(*infuseLabel(i));
+        CHECK(*burnBossSoulsLabel(i));
     }
     CHECK(!wcscmp(armorLabel(1), L"Optimize Armor"));
     CHECK(!wcscmp(armorLabel(3), L"Rüstung optimieren"));
@@ -608,7 +614,7 @@ int wmain(int argc, wchar_t **argv)
         keepAmmo = previous;
     }
     CHECK(!testInstalledCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)));
-    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates() && !testUpgradeEquipment() && !testOptimizeArmorEndToEnd());
+    CHECK(!testInstalledCalls(image, riposteCalls, ARRAYSIZE(riposteCalls)) && !testRiposteSpells() && !testSellDuplicates() && !testUpgradeEquipment() && !testOptimizeArmorEndToEnd() && !testBurnBossSouls());
     CHECK(!testEldenRingPad() && !testEldenRing(image));
     {
         CHECK(parseArmorTenths(L"0.5", 99) == 5 && parseArmorTenths(L"3.1", 99) == 31 && parseArmorTenths(L"bad", 7) == 7);

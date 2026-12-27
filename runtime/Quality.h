@@ -67,6 +67,9 @@ unsigned offeredSouls;
 enum { AnswerYes, AnswerNo, AnswerCount };
 bool saveError=false;
 unsigned revision=1;
+}
+#include "BurnBossSoulsPanel.h"
+namespace {
 
 // ExFollowCameraOperator loads its follow distance into xmm7 before
 // normalizing the offset into [rbx+0x680] and raycasting walls.
@@ -179,7 +182,12 @@ void closePanel()
         row=capRow;
         promptClosed=GetTickCount64();
         ++revision;
-    } else if (GetTickCount64()-promptClosed>150) { qualityOwner=nullptr; armorMode=false; } // One press can arrive as a button and a list event.
+    } else if (GetTickCount64()-promptClosed>150) {
+        qualityOwner=nullptr; // One press can arrive as a button and a list event.
+        armorMode=false;
+        burning=false;
+        burnStatus[0]=0;
+    }
 }
 
 void adjust(int delta)
@@ -212,7 +220,7 @@ BOOL drawRow(HDC dc, int width, int height, int index, const wchar_t *name, cons
            DrawTextW(dc,value,-1,&valueBox,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
 }
 
-int panelHeight(int height) { return armorMode ? armorPanelHeight(height) : height*(confirming ? 21 : 12+(5*rowCount+1)/2); }
+int panelHeight(int height) { return burning ? burnPanelHeight(height) : armorMode ? armorPanelHeight(height) : height*(confirming ? 21 : 12+(5*rowCount+1)/2); }
 
 BOOL drawConfirm(HDC dc, int width, int height)
 {
@@ -242,7 +250,7 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
     if (heading) SelectObject(dc,heading);
     SetTextColor(dc,RGB(214,177,106));
     RECT titleBox={height,height,width-height,height*3};
-    const wchar_t *title = armorMode ? L"Optimize Armor" : !confirming ? L"Q Souls" : confirmKind==ConfirmUpgrade ? confirming->upgrade : confirming->duplicates;
+    const wchar_t *title = burning ? burnTitle : armorMode ? L"Optimize Armor" : !confirming ? L"Q Souls" : confirmKind==ConfirmUpgrade ? confirming->upgrade : confirming->duplicates;
     BOOL drawn=DrawTextW(dc,title,-1,&titleBox,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX)!=0;
     SelectObject(dc,font);
     if (heading) DeleteObject(heading);
@@ -254,6 +262,7 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
         SelectObject(dc,previousPen);
         DeleteObject(rule);
     }
+    if (burning) return drawBurnBossSouls(dc,width,height) && drawn;
     if (armorMode) return drawArmorPanel(dc,width,height,row,saveError) && drawn;
     if (confirming) return drawConfirm(dc,width,height) && drawn;
     wchar_t value[64];
@@ -302,6 +311,8 @@ extern "C" void openQuality(void *group)
     qualityOwner=group;
     confirming=nullptr;
     armorMode=false;
+    burning=false;
+    burnStatus[0]=0;
     saveError=false;
     row=0;
     editedCap=levelCap;
@@ -315,6 +326,8 @@ extern "C" void openArmor(void *group)
     qualityOwner=group;
     confirming=nullptr;
     armorMode=true;
+    burning=false;
+    burnStatus[0]=0;
     saveError=false;
     row=0;
     ++revision;
@@ -327,6 +340,8 @@ extern "C" void openConfirm(void *group, const SellText *text, unsigned souls)
     confirming=text;
     confirmKind=ConfirmSell;
     armorMode=false;
+    burning=false;
+    burnStatus[0]=0;
     offeredSouls=souls;
     row=AnswerNo;
     ++revision;
@@ -339,21 +354,41 @@ extern "C" void openUpgradeConfirm(void *group, const SellText *text, unsigned i
     confirming=text;
     confirmKind=ConfirmUpgrade;
     armorMode=false;
+    burning=false;
+    burnStatus[0]=0;
     offeredSouls=items;
     row=AnswerNo;
+    ++revision;
+}
+
+extern "C" void openBurnBossSouls(void *group, const wchar_t *title)
+{
+    Lock guard(&renderLock);
+    qualityOwner=group;
+    confirming=nullptr;
+    armorMode=false;
+    burning=true;
+    burnTitle=title && *title ? title : L"Burn Boss Souls";
+    burnIndex=0;
+    burnStatus[0]=0;
+    refreshHeldBossSouls();
     ++revision;
 }
 
 extern "C" void closeQuality(void *group)
 {
     Lock guard(&renderLock);
-    if (group==qualityOwner) { qualityOwner=nullptr; armorMode=false; }
+    if (group==qualityOwner) { qualityOwner=nullptr; armorMode=false; burning=false; burnStatus[0]=0; }
 }
 
 extern "C" BOOL confirmQuality(void *group)
 {
     Lock guard(&renderLock);
     if (qualityOwner!=group) return FALSE;
+    if (burning) {
+        confirmBurnBossSouls();
+        return TRUE;
+    }
     if (armorMode) return TRUE;
     if (confirming) {
         auto kind=confirmKind;
@@ -388,6 +423,11 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     if (qualityOwner!=group) return FALSE;
     if (inactive) return TRUE;
     DWORD directions=buttons[0]|buttons[1];
+    if (burning) {
+        if (buttons[0] & 0x200) closePanel();
+        else if (directions & 12) moveBurnBossSouls((directions & 4) ? -1 : 1);
+        return TRUE;
+    }
     int rows=armorMode ? armorRowCount : confirming ? AnswerCount : rowCount;
     static int lastPage;
     static BOOL lastReset;
