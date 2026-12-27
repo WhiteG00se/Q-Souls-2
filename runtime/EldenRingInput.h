@@ -3,8 +3,7 @@
 #include "EldenRingPad.h"
 #include "Respec.h"
 
-// Scholar side of the Elden Ring controller layout. Y + RB + LB is a power stance.
-enum { PowerStancePairTime = 100 };
+// Scholar side of the Elden Ring controller layout. A power stance is the default if both weapons allow it.
 
 static BYTE *eldenRingAt(DWORD rva) { return scholarBase + rva; }
 
@@ -47,17 +46,12 @@ static BYTE watchScreen(void)
     return ((BYTE (*)(void))eldenRingAt(0x194a30))();
 }
 
-static BOOL stanceLowered; // LB or LT put the left weapon of a power stance into both hands
+static BOOL onlyLeft; // two-hand the left weapon, although a power stance is possible
 
-// A long Y press prefers a power stance. Y + LB asks for the left weapon only.
-// The game also asks again after every change, so the answer must stay the same while LB or LT is used.
+// The game's two-handing of the left weapon prefers a power stance.
 static int stanceAllowed(void *left, void *right)
 {
-    if (stanceLowered) return 0;
-    ULONGLONG now = GetTickCount64();
-    for (int i = 0; i < XUSER_MAX_COUNT; ++i)
-        if (remappedPads[i].chord == XINPUT_GAMEPAD_LEFT_SHOULDER && padPulsing(&remappedPads[i].y, now)) return 0;
-    return ((int (*)(void *, void *))eldenRingAt(0x34d930))(left, right);
+    return onlyLeft ? 0 : ((int (*)(void *, void *))eldenRingAt(0x34d930))(left, right);
 }
 
 // The game's button states, read here only for its "switch prompt" button.
@@ -123,8 +117,9 @@ static void setPrompt(BYTE *frame, int field, const wchar_t *text, BYTE clear)
 
 // How the player holds their weapons. The game mirrors its attack buttons for
 // a two-handed left weapon and attacks with both on the left ones in a power stance.
-enum { GripLeft = 2, GripStance = 5, GripStanceLast = 6 };
+enum { GripLeft = 2, GripRight = 3, GripReady = 4, GripStance = 5, GripStanceLast = 6 }; // GripReady: one-handed, but fit for a power stance
 enum { AttackRight = 5, AttackLeft = 10 }; // bits: RB, LB, RT, LT
+enum { TwoHand = 1 << 8 };
 enum { AttackPressed, AttackHeld, AttackReleased, AttackStates };
 enum { StanceReturnTime = 150, StanceQueueTime = 500 };
 
@@ -135,21 +130,70 @@ typedef struct {
     BYTE unused3[5], changing; // set while the game applies a change
 } WeaponHands;
 
-static BOOL stanceChanging;
+// Why the left weapon of a possible power stance is in both hands.
+static enum { LeftUnset, LeftLowered, LeftChosen } leftUse; // for LB or LT, or with Y + LB
+static BOOL stanceChanging, twoHandTaken; // the game must not see the current Y press
+static int chosenGrip; // waits until the hands are free
+static ULONGLONG chosenTime;
 static DWORD stanceQueue; // presses that wait for a grip change
 static ULONGLONG stanceQueued, stanceUsed;
 
 static WeaponHands *weaponHands(BYTE *player) { return ((WeaponHands *(*)(BYTE *))eldenRingAt(0x34e6f0))(player); }
 static BOOL powerStance(const WeaponHands *hands) { return hands->grip >= GripStance && hands->grip <= GripStanceLast; }
 
-// Change between a power stance and the left weapon in both hands the way a long Y press does.
-static BOOL changeStance(BYTE *player, BOOL lower)
+static BYTE *localPlayer(void)
+{
+    BYTE *game = *(BYTE **)eldenRingAt(0x16148f0);
+    return game ? *(BYTE **)(game + 0xd0) : NULL;
+}
+
+static void setGrip(BYTE *player, int grip)
+{
+    onlyLeft = grip == GripLeft;
+    ((void (*)(BYTE *, int))eldenRingAt(0x34f530))(player, grip == GripRight);
+    onlyLeft = FALSE;
+    // Without a power stance the game two-hands the left weapon, such as after switching weapons.
+    if (grip == GripStance && weaponHands(player)->grip == GripLeft) ((void (*)(BYTE *))eldenRingAt(0x34f470))(player);
+}
+
+// The game chooses a power stance or a two-handed left weapon again after every change.
+static void renewGrip(BYTE *player, int right)
+{
+    const WeaponHands *hands = player && player == localPlayer() ? weaponHands(player) : NULL;
+    if (hands && hands->grip == GripLeft && leftUse) setGrip(player, GripLeft);
+    else if (hands && eldenRingInputs && powerStance(hands)) setGrip(player, GripStance);
+    else ((void (*)(BYTE *, int))eldenRingAt(0x34f530))(player, right);
+}
+
+static BOOL changeGrip(BYTE *player, int grip, int use)
 {
     BYTE (*canChange)(BYTE *, int) = (BYTE (*)(BYTE *, int))eldenRingAt(0x34d9b0);
     if (!canChange(player, 0) || !canChange(player, 1)) return FALSE;
-    stanceLowered = lower;
+    leftUse = use;
     stanceChanging = TRUE;
-    ((void (*)(BYTE *, int))eldenRingAt(0x34f530))(player, 0);
+    setGrip(player, grip);
+    return TRUE;
+}
+
+// Y + RB / LB two-hand a weapon straight from a power stance, where the game's Y only goes back to one hand.
+// Returns whether a choice is still waiting or was just applied.
+static BOOL chooseGrip(BYTE *player, const WeaponHands *hands, DWORD *buttons)
+{
+    ULONGLONG now = GetTickCount64();
+    if ((buttons[AttackPressed] & TwoHand) && eldenRingInputs && (powerStance(hands) || leftUse == LeftLowered)) {
+        twoHandTaken = TRUE;
+        chosenGrip = GripRight;
+        chosenTime = now;
+        for (int i = 0; i < XUSER_MAX_COUNT; ++i)
+            if ((remappedPads[i].chord & XINPUT_GAMEPAD_LEFT_SHOULDER) && padPulsing(&remappedPads[i].y, now)) chosenGrip = GripLeft;
+    }
+    if (twoHandTaken) {
+        twoHandTaken = !!((buttons[AttackPressed] | buttons[AttackHeld]) & TwoHand);
+        for (int i = 0; i < AttackStates; ++i) buttons[i] &= ~TwoHand;
+    }
+    if (now - chosenTime >= StanceQueueTime) chosenGrip = 0;
+    if (!chosenGrip) return FALSE;
+    if (changeGrip(player, chosenGrip, chosenGrip == GripLeft ? LeftChosen : LeftUnset)) chosenGrip = 0;
     return TRUE;
 }
 
@@ -160,18 +204,22 @@ static void useStance(BYTE *player, const WeaponHands *hands, DWORD *buttons)
     ULONGLONG now = GetTickCount64();
     DWORD left = eldenRingInputs ? (buttons[AttackPressed] | buttons[AttackHeld]) & AttackLeft : 0;
     if (now - stanceQueued >= StanceQueueTime) stanceQueue = 0;
-    if (hands->grip != GripLeft) stanceLowered = FALSE; // The player or the game changed it.
-    if (eldenRingInputs && powerStance(hands)) {
+    if (hands->grip != GripLeft) leftUse = LeftUnset; // The player or the game changed it.
+    if (chooseGrip(player, hands, buttons)) {
+        stanceQueue = 0;
+        if (powerStance(hands)) for (int i = 0; i < AttackStates; ++i) buttons[i] &= ~AttackLeft;
+    } else if (eldenRingInputs && hands->grip == GripReady) changeGrip(player, GripStance, LeftUnset);
+    else if (eldenRingInputs && powerStance(hands)) {
         if (buttons[AttackPressed] & AttackLeft) {
             stanceQueue = buttons[AttackPressed] & AttackLeft;
             stanceQueued = now;
         }
-        if (left || (stanceQueue & AttackLeft)) changeStance(player, TRUE);
+        if (left || (stanceQueue & AttackLeft)) changeGrip(player, GripLeft, LeftLowered);
         for (int i = 0; i < AttackStates; ++i) buttons[i] &= ~AttackLeft;
-    } else if (stanceLowered) {
+    } else if (leftUse == LeftLowered) {
         if (left) stanceUsed = now;
         else if (!(stanceQueue & AttackLeft) && (now - stanceUsed >= StanceReturnTime || (buttons[AttackPressed] & AttackRight)))
-            changeStance(player, FALSE);
+            changeGrip(player, GripStance, LeftUnset);
     }
     if (stanceChanging && (hands->changed || hands->changing)) {
         // An action that starts before the game applied the new grip would use the old animations.
@@ -198,7 +246,7 @@ static void readAttackButtons(BYTE *pad, void *source, void *map)
     enum { Buttons = 0x128 };
     ((void (*)(BYTE *, void *, void *))eldenRingAt(0x364e40))(pad, source, map);
     DWORD *buttons = (DWORD *)(pad + Buttons);
-    BYTE *game = *(BYTE **)eldenRingAt(0x16148f0), *player = game ? *(BYTE **)(game + 0xd0) : NULL;
+    BYTE *player = localPlayer();
     const WeaponHands *hands = weaponHands(player);
     if (!hands) return;
     useStance(player, hands, buttons);
@@ -210,6 +258,7 @@ static void readAttackButtons(BYTE *pad, void *source, void *map)
 static const CallPatch eldenRingCalls[] = {
     {0x3677ce, 0x364e40, readAttackButtons},
     {0x194838, 0x194a30, watchScreen}, {0x34f5ad, 0x34d930, stanceAllowed},
+    {0x37d25d, 0x34f530, renewGrip}, {0x37d4a9, 0x34f530, renewGrip},
     {0x508e96, 0x503620, promptText}, {0x508fb6, 0x503620, promptText},
     {0x508ecd, 0x509510, setPrompt}, {0x508fce, 0x509510, setPrompt}, {0x455a78, 0xaf3f30, promptButtons},
     {0x455a8d, 0x455710, stepPrompt}
@@ -219,6 +268,8 @@ static BOOL eldenRingLayout(BYTE *image)
 {
     return matchCalls(image, eldenRingCalls, ARRAYSIZE(eldenRingCalls)) &&
            !memcmp(image + 0x34f5e0, "\x89\x47\x10\x80\x89\xf0\x04\x00\x00\x01\xc6\x47\x35\x01", 14) &&
+           !memcmp(image + 0x34f4ff, "\x48\x8b\x0b\x89\x43\x10\x80\x89\xf0\x04\x00\x00\x01\xc6\x43\x35\x01", 17) &&
+           !memcmp(image + 0x1fb3bc, "\x41\x8b\x80\x28\x01\x00\x00\x0f\x28\xd1\xc1\xe8\x08", 13) &&
            !memcmp(image + 0x34d9b0, "\x48\x85\xc9\x74\x35\x48\x83\xb9\x78\x03\x00\x00\x00", 13) &&
            !memcmp(image + 0x34a768, "\x88\x4b\x3b", 3) &&
            !memcmp(image + 0x395bbf, "\x8b\x50\x10\x83\xea\x05", 6) &&
@@ -238,7 +289,7 @@ static DWORD WINAPI eldenRingPad(DWORD user, XINPUT_STATE *state)
     if (result) forgetUser(user);
     if (!result && state) {
         BOOL known = GetTickCount64() - eldenRingScreenTime <= PadStaleTime;
-        remapUser(user, state, known ? (PadMode)eldenRingScreen : PadRaw, PowerStancePairTime);
+        remapUser(user, state, known ? (PadMode)eldenRingScreen : PadRaw);
     }
     return result;
 }

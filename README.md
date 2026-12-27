@@ -12,8 +12,9 @@
 - Optional controller detection helper
 - Elden Ring Inputs+ in Q Souls (off by default), for XInput controllers:
   - Tap Y: Interact (A only confirms in menus)
-  - Hold Y + RB / LB: Two-hand the right / left weapon. Both use the same buttons: RB / RT attack, LB blocks
-  - Hold Y + RB + LB: Power stance. RB / RT attack with both weapons, LB / LT take the left weapon into both hands to block / for its two-handed LT action
+  - Two weapons that allow it are always in a power stance: RB / RT attack with both
+  - Hold Y + RB / LB: Two-hand the right / left weapon, again to go back. RB / RT attack
+  - Power stance and two-handed left weapon: LB blocks and LT acts with the left weapon in both hands
   - D-pad left / right: Switch between overlapping prompts
 - Optional Q Scaling for NG+ 3 Player (launcher toggle, requires Seamless Co-op). Per extra player: enemies +40% HP; bosses +100% HP, +20% posture; no extra damage or enemy posture
 - Disable Invasions (launcher toggle, on by default, requires Seamless Co-op)

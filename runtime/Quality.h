@@ -277,8 +277,8 @@ BOOL drawQuality(HDC dc, int width, int height, HFONT font)
             L"Icons, weapon buffs and ailments stay visible." :
         row==ammoRow ? L"Firing bows, greatbows and crossbows does not consume arrows or bolts. "
             L"You still need at least 1 equipped." :
-        row==eldenRow ? L"Tap Y to interact, hold Y + RB / LB to two-hand the right / left weapon, or both for a power stance. "
-            L"Two-handed left weapons and power stances attack with RB / RT and block with LB." :
+        row==eldenRow ? L"Tap Y to interact, hold Y + RB / LB to two-hand the right / left weapon. Power stance is automatic if both weapons allow it. "
+            L"In it and with a two-handed left weapon, RB / RT attack and LB blocks with the left weapon in both hands." :
         row==durabilityRow ?
             L"Normal hits and blocks cause no wear. Acid stops at 1 durability. "
             L"Special attacks still cost durability. Protection rings still break on death. "
