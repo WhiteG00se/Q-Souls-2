@@ -185,7 +185,7 @@ static void levelInput(LevelMenu *menu, float elapsed, BYTE blocked, DWORD *inpu
 
 // Reuse the bonfire's submenu job and return-to-bonfire callback. The
 // native factory handles IDs 1..4. Only our menu entries request the others.
-enum { LevelSubmenu = 5, SellSubmenu = 6 };
+enum { LevelSubmenu = 5, SellSubmenu = 6, InfuseSubmenu = 7 };
 static DWORD openingThread;
 static int openingSubmenu;
 static void *openSubmenu(void *scene, void *result, int id)
@@ -198,6 +198,7 @@ static void *openSubmenu(void *scene, void *result, int id)
 }
 static void *openLevel(void *scene, void *result) { return openSubmenu(scene, result, LevelSubmenu); }
 static void *openSell(void *scene, void *result) { return openSubmenu(scene, result, SellSubmenu); }
+static void *openInfuse(void *scene, void *result) { return openSubmenu(scene, result, InfuseSubmenu); }
 
 static void *submenuJob(void *job, void *owner, void *factory, int id)
 {
@@ -236,9 +237,12 @@ static void *sellGroup(BYTE *scene, void *heap)
     return group ? NATIVE(0xae920, void *, void *, BYTE *)(group, scene + 0x300 - 0x108) : NULL;
 }
 
+static void *infuseGroup(BYTE *scene, void *heap);
+
 static void *bonfireGroup(BYTE *scene, void *heap, int id)
 {
     if (id == SellSubmenu) return sellGroup(scene, heap);
+    if (id == InfuseSubmenu) return infuseGroup(scene, heap);
     if (id != LevelSubmenu) return NATIVE(0xd87c0, void *, BYTE *, void *, int)(scene, heap, id);
     size_t size = LevelGroupSize + LevelLayoutSize;
     BYTE *group = NATIVE(0x833320, void *, size_t, size_t, void *)(size, 8, heap);
@@ -299,8 +303,9 @@ static void addSubmenu(AppendRow append, void *menu, const wchar_t *label, const
 
 static const wchar_t *torchLabel(unsigned language);
 static BOOL canLightTorch(void);
+static const wchar_t *infuseLabel(unsigned language);
 
-// Appends our seven bonfire rows alongside up to six native rows (list capacity is 256).
+// Appends our eight bonfire rows alongside up to six native rows (list capacity is 256).
 static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
 {
     AppendRow append = (AppendRow)(scholarBase + 0x2b240);
@@ -313,6 +318,7 @@ static void *addRows(void *menu, const wchar_t *label, BonfireAction **original)
     }
     addSubmenu(append, menu, levelTitle(scholarLanguage()), native, openLevel);
     append(menu, label, original);
+    addSubmenu(append, menu, infuseLabel(scholarLanguage()), native, openInfuse);
     // The list confirmation handler opens our panel without starting a submenu job.
     BonfireAction *none = NULL;
     append(menu, text->upgrade, &none);

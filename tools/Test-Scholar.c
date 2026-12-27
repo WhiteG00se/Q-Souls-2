@@ -77,10 +77,14 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
         CHECK(*levelTitle(i));
         CHECK(*armorLabel(i));
         CHECK(*torchLabel(i));
+        CHECK(*infuseLabel(i));
     }
     CHECK(!wcscmp(armorLabel(1), L"Optimize Armor"));
     CHECK(!wcscmp(armorLabel(3), L"Rüstung optimieren"));
     CHECK(!wcscmp(armorLabel(99), armorLabel(1)));
+    CHECK(!wcscmp(infuseLabel(1), L"Infuse Weapon"));
+    CHECK(!wcscmp(infuseLabel(3), L"Waffe durchwirken"));
+    CHECK(!wcscmp(infuseLabel(99), infuseLabel(1)));
     CHECK(!wcscmp(torchLabel(1), L"Light Torch"));
     CHECK(!wcscmp(torchLabel(3), L"Fackel anzünden"));
     CHECK(!wcscmp(torchLabel(99), torchLabel(1)));
@@ -100,6 +104,39 @@ static int testLevelScreen(BYTE *image, uintptr_t base)
     int displacement;
     memcpy(&displacement, image + 0xd5b74, 4);
     CHECK(image[0xd5b73] == 0xe8 && 0xd5b78 + displacement == 0x20890);
+    return 0;
+}
+
+static InfusionCost *mockInfusionCost(void *spec, InfusionCost *out, BYTE attr)
+{
+    (void)spec;
+    *out = (InfusionCost){2000, 60530000 + attr, 1};
+    return out;
+}
+
+static InfusionCost paidInfusionCost;
+static void *mockInfusionPay(void *owner, void *action, const InfusionCost *cost)
+{
+    (void)owner;
+    paidInfusionCost = *cost;
+    return action;
+}
+
+static int testInfuse(void)
+{
+    InfusionCost cost = {99, 99, 99};
+    CHECK(zeroInfusionSouls(mockInfusionCost, NULL, &cost, 2) == &cost);
+    CHECK(cost.souls == 0 && cost.item == 60530002 && cost.count == 1);
+    paidInfusionCost = (InfusionCost){2000, 60530002, 1};
+    int marker = 0;
+    CHECK(skipInfusionPayment(mockInfusionPay, NULL, &marker) == &marker);
+    CHECK(paidInfusionCost.souls == 0 && paidInfusionCost.item == 0 && paidInfusionCost.count == 0);
+    _Alignas(8) BYTE scene[0x310] = {0}, group[InfuseGroupSize + sizeof(InfuseLayoutPair)] = {0};
+    int layoutToken = 0;
+    *(void **)(scene + 0x300) = &layoutToken;
+    InfuseLayoutPair *pair = initInfuseDialogLayout(group, scene);
+    CHECK(pair == (InfuseLayoutPair *)(group + InfuseGroupSize));
+    CHECK(pair->scene == &layoutToken && pair->index == 9 && pair->pad == 0);
     return 0;
 }
 
@@ -558,6 +595,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(!testInstalledCalls(image, torchCalls, ARRAYSIZE(torchCalls)));
     CHECK(!testInstalledCalls(image, auraCalls, ARRAYSIZE(auraCalls)) && !testAuraEffects());
     CHECK(!testInstalledCalls(image, ammoCalls, ARRAYSIZE(ammoCalls)));
+    CHECK(!testInstalledCalls(image, infuseCalls, ARRAYSIZE(infuseCalls)) && !testInfuse());
     {
         static BYTE bag[0x25a00];
         BYTE slot[0x28] = {0};

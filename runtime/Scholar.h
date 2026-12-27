@@ -13,6 +13,7 @@
 #include "Durability.h"
 #include "AuraEffects.h"
 #include "Ammo.h"
+#include "Infuse.h"
 #include "SellDuplicates.h"
 #include "UpgradeEquipment.h"
 #include "OptimizeArmor.h"
@@ -134,7 +135,7 @@ static const struct {
 static BOOL scholarLayout(BYTE *image, size_t size, uintptr_t base)
 {
     if (size < 0x1616cbc || !levelLayout(image) || !lowerLevelLayout(image) || !bonfireTorchLayout(image, base) || !fallDamageLayout(image) || !infiniteRespawnsLayout(image) || !hollowingLayout(image) || !riposteLayout(image) ||
-        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image) || !eldenRingLayout(image)) return FALSE;
+        !matchCalls(image, durabilityCalls, ARRAYSIZE(durabilityCalls)) || !auraLayout(image) || !ammoLayout(image) || !infuseLayout(image) || !sellLayout(image) || !upgradeLayout(image) || !optimizeArmorLayout(image) || !eldenRingLayout(image)) return FALSE;
     if (*(uintptr_t *)(image + 0x10ae408) != base + 0x20bd0) return FALSE;
     if (*(uintptr_t *)(image + 0x11de698 + 0x40) != base + 0xb6d740) return FALSE;
     for (size_t i = 0; i < ARRAYSIZE(scholarHooks); ++i)
@@ -170,13 +171,15 @@ static BOOL installPresentation(BYTE *image)
     BYTE *wearStubs = torchStubs + 16*ARRAYSIZE(torchCalls);
     BYTE *auraStubs = wearStubs + 16*ARRAYSIZE(durabilityCalls);
     BYTE *ammoStubs = auraStubs + 16*ARRAYSIZE(auraCalls);
-    BYTE *bindingStub = ammoStubs + 16*ARRAYSIZE(ammoCalls);
+    BYTE *infuseStubs = ammoStubs + 16*ARRAYSIZE(ammoCalls);
+    BYTE *bindingStub = infuseStubs + 16*ARRAYSIZE(infuseCalls);
     if (!installCalls(image, levelStubs, levelCalls, ARRAYSIZE(levelCalls)) ||
         !installCalls(image, riposteStubs, riposteCalls, ARRAYSIZE(riposteCalls)) ||
         !installCalls(image, torchStubs, torchCalls, ARRAYSIZE(torchCalls)) ||
         !installCalls(image, wearStubs, durabilityCalls, ARRAYSIZE(durabilityCalls)) ||
         !installCalls(image, auraStubs, auraCalls, ARRAYSIZE(auraCalls)) ||
         !installCalls(image, ammoStubs, ammoCalls, ARRAYSIZE(ammoCalls)) ||
+        !installCalls(image, infuseStubs, infuseCalls, ARRAYSIZE(infuseCalls)) ||
         !installCalls(image, eldenRingStubs, eldenRingCalls, ARRAYSIZE(eldenRingCalls)) || !installBindingRing(image, bindingStub) ||
         !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
     DWORD relative = (DWORD)((uintptr_t)slot - (uintptr_t)(site+6));

@@ -35,8 +35,12 @@ static void testAddSouls(BYTE *status, unsigned souls)
 static const wchar_t *rowLabels[9];
 static BonfireAction *rowActions[9];
 static int rowCount;
-static BonfireAction newActions[2];
+static BonfireAction newActions[3];
 static int newActionCount;
+static _Alignas(8) BYTE infuseBuffer[InfuseGroupSize + sizeof(InfuseLayoutPair)];
+static BYTE *infuseLayoutArg;
+static const InfuseLayoutPair *infuseDialogArg;
+static void *const *infuseNpcArg;
 static void *testAppend(void *menu, const wchar_t *label, BonfireAction **action)
 {
     rowLabels[rowCount] = label;
@@ -49,10 +53,18 @@ static void *testAllocate(size_t size, size_t alignment, void *heap)
 {
     if (alignment != 8 || heap != newActions) abort();
     if (size == 0x3dd0) return sellStatus;
-    return size == sizeof(BonfireAction) && newActionCount < 2 ? &newActions[newActionCount++] : NULL;
+    if (size == InfuseGroupSize + sizeof(InfuseLayoutPair)) return infuseBuffer;
+    return size == sizeof(BonfireAction) && newActionCount < 3 ? &newActions[newActionCount++] : NULL;
 }
 static void testReference(int *references) { ++*references; }
 static void *testSellScreen(void *group, BYTE *arguments) { return group == sellStatus ? arguments + 0x108 : NULL; }
+static void *testInfuseScreen(void *group, BYTE *layout, const InfuseLayoutPair *dialog, void *const *npc)
+{
+    infuseLayoutArg = layout;
+    infuseDialogArg = dialog;
+    infuseNpcArg = npc;
+    return group == infuseBuffer ? group : NULL;
+}
 static BYTE torchAllowed;
 static int torchVisible, torchEquipCalls, torchEquipHand;
 static BYTE testCanLightTorch(BYTE *player) { return player ? torchAllowed : 0; }
@@ -83,22 +95,31 @@ static int testSellRows(void)
     testJump(0x833320, testAllocate);
     testJump(0x833650, testReference);
     testJump(0xae920, testSellScreen);
+    testJump(0xaab80, testInfuseScreen);
     *(DWORD *)(scholarBase + 0x1616cb8) = 3;
     torchAllowed = 1;
     torchVisible = -1;
-    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 8 && torchVisible == 1);
+    CHECK(addRows(&menu, L"Attune spells", &original) == &menu && rowCount == 9 && torchVisible == 1);
     CHECK(rowLabels[0] == levelTitle(3) && rowActions[0]->invoke == openLevel);
     CHECK(!wcscmp(rowLabels[1], L"Attune spells") && rowActions[1] == &native);
-    CHECK(rowLabels[2] == sellText(3)->upgrade && !rowActions[2]);
-    CHECK(rowLabels[3] == sellText(3)->duplicates && !rowActions[3] && rowLabels[5] == qualityLabel && !rowActions[5]);
-    CHECK(rowLabels[6] == armorLabel(3) && !rowActions[6]);
-    CHECK(rowLabels[7] == torchLabel(3) && !rowActions[7]);
-    CHECK(!wcscmp(rowLabels[4], L"Gegenstände verkaufen") && rowActions[4]->invoke == openSell);
-    CHECK(rowActions[4]->scene == scene && rowActions[4]->vtable == sellBag && rowActions[4]->references == 1);
+    CHECK(rowLabels[2] == infuseLabel(3) && rowActions[2]->invoke == openInfuse);
+    CHECK(rowActions[2]->scene == scene && rowActions[2]->vtable == sellBag && rowActions[2]->references == 1);
+    CHECK(rowLabels[3] == sellText(3)->upgrade && !rowActions[3]);
+    CHECK(rowLabels[4] == sellText(3)->duplicates && !rowActions[4] && rowLabels[6] == qualityLabel && !rowActions[6]);
+    CHECK(rowLabels[7] == armorLabel(3) && !rowActions[7]);
+    CHECK(rowLabels[8] == torchLabel(3) && !rowActions[8]);
+    CHECK(!wcscmp(rowLabels[5], L"Gegenstände verkaufen") && rowActions[5]->invoke == openSell);
+    CHECK(rowActions[5]->scene == scene && rowActions[5]->vtable == sellBag && rowActions[5]->references == 1);
     rowCount = 0;
     torchAllowed = 0;
-    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 6 && newActionCount == 2 && torchVisible == 0);
+    CHECK(addRows(&menu, L"Attune spells", &none) == &menu && rowCount == 6 && newActionCount == 3 && torchVisible == 0);
     CHECK(bonfireGroup(scene, newActions, SellSubmenu) == scene + 0x300); // The item box's layout pair
+    int layoutToken = 0;
+    *(void **)(scene + 0x300) = &layoutToken;
+    CHECK(bonfireGroup(scene, newActions, InfuseSubmenu) == infuseBuffer);
+    CHECK(infuseLayoutArg == scene + 0x300 && infuseDialogArg == (const InfuseLayoutPair *)(infuseBuffer + InfuseGroupSize));
+    CHECK(infuseDialogArg->scene == &layoutToken && infuseDialogArg->index == 9 && infuseDialogArg->pad == 0);
+    CHECK(infuseNpcArg && *infuseNpcArg == NULL);
     for (unsigned i = 0; i < 12; ++i) {
         const SellText *text = sellText(i);
         CHECK(*text->items && *text->duplicates && *text->question && *text->yes && *text->no);
