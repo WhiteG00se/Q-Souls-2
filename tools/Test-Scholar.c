@@ -396,6 +396,25 @@ static int testBindingRing(const BYTE *image)
                           : "+m"(loss) : "r"(stub), "S"(stats) : "xmm0", "cc", "memory");
         CHECK(loss == expected[i]);
     }
+    const BYTE *deathSite = image + HollowingDeathSite;
+    CHECK(deathSite[0] == 0xe8 && deathSite[5] == 0x90 && deathSite[6] == 0x90);
+    memcpy(&displacement, deathSite+1, 4);
+    const BYTE *deathStub = deathSite+5+displacement;
+    _Alignas(8) BYTE effects[0x4c0] = {0};
+    const ULONGLONG blessingBit = 0x400000000000000ULL;
+    const struct { float rate; ULONGLONG flags; BYTE skip; } cases[] = {
+        {1.0f, 0, 0}, {0.5f, 0, 1}, {0.75f, 0, 0},
+        {1.0f, blessingBit, 1}, {0.5f, blessingBit, 1}
+    };
+    for (size_t i = 0; i < ARRAYSIZE(cases); ++i) {
+        memcpy(effects + 0x430, &cases[i].rate, sizeof(cases[i].rate));
+        memcpy(effects + 0x4b8, &cases[i].flags, sizeof(cases[i].flags));
+        BYTE skip = 2;
+        ULONGLONG mask = blessingBit;
+        __asm__ volatile ("call *%2; setne %0"
+                          : "=q"(skip), "+a"(mask) : "r"(deathStub), "D"(effects) : "cc", "memory");
+        CHECK(skip == cases[i].skip);
+    }
     return 0;
 }
 

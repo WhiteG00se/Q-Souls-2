@@ -34,7 +34,7 @@
 - Sell Duplicates at every bonfire: after a confirmation, sells extra copies of armor and shields, and weapons beyond two of each. The most upgraded copies and equipped items are kept
 - Optimize Armor: press SELECT on the Equipment screen to equip the best carried armor into empty slots without exceeding your target equip weight % (default 50%). Configure target weight % and stat multipliers relative to Physical Defense (1.0x) at any bonfire under Optimize Armor (D-pad: 1% / 0.1x; LB / RB or Page Down / Up: 10% / 1.0x)
 - All shop prices reduced to 10%, except for lifegems. Items sold more than 10 times by one merchant never resell for more than they cost
-- Hollowing max HP loss caps 50% => 20%. While Ring of Binding is equipped: no max HP loss
+- Hollowing max HP loss caps 50% => 20%. While Ring of Binding is equipped: no max HP loss and no hollowing on death
 - Fall damage never exceeds 5% of max HP; bottomless pits still kill
 - Normal enemies respawn infinitely (no 12-kill despawn limit)
 - Lighting a torch at a bonfire is moved into the bonfire menu (between Q Souls and Burn); standing bonfire torch prompts are disabled
