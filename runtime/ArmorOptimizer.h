@@ -19,8 +19,10 @@ enum {
 
 // Defaults for Dark Souls II: SotFS (Base = Physical Defense at 1.0x):
 // Strike, Slash, Thrust, Magic, Fire, Lightning, Dark, Poise, Poison, Bleed, Petrify, Curse (in tenths).
-// Elemental defenses are percentage-based in DS2 (10 pts = 1%), so they score higher per point than DS1.
-#define ARMOR_DEFAULT_TENTHS {10, 10, 10, 20, 25, 20, 25, 40, 4, 2, 4, 1}
+// Simulated from the game's enemy attacks (bosses weighted higher) for the most effective HP:
+// nearly all physical hits are strike, slash or thrust, and elemental defenses are percentages (10 pts = 1%).
+// Poise is about 15-20% as influential as the physical defenses.
+#define ARMOR_DEFAULT_TENTHS {15, 12, 3, 5, 15, 3, 6, 35, 2, 4, 3, 1}
 static const int armorDefaultTenths[ArmorStatCount] = ARMOR_DEFAULT_TENTHS;
 
 extern volatile LONG armorTargetPercent;

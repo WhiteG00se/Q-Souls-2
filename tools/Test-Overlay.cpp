@@ -288,23 +288,23 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     // Optimize Armor panel: rendering, defaults, D-pad 1%/0.1x, LB/RB 10%/1.0x, INI persistence.
     WritePrivateProfileStringW(L"OptimizeArmor",nullptr,nullptr,ini);
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==50 && armorStatTenths[4]==25 && armorStatTenths[7]==40);
+    REQUIRE(armorTargetPercent==50 && armorStatTenths[4]==15 && armorStatTenths[7]==35);
     openArmor(image);
     REQUIRE(armorMode && renderer.draw(chain.p,true)==S_OK);
     REQUIRE(input(0,4) && armorTargetPercent==49 && GetPrivateProfileIntW(L"OptimizeArmor",L"EquipWeightPercent",0,ini)==49);
     REQUIRE(turnPage(-1) && armorTargetPercent==39 && turnPage(1) && armorTargetPercent==49);
-    REQUIRE(input(0,2) && row==1); // Strike Defense (default 1.0x)
-    REQUIRE(input(0,8) && armorStatTenths[0]==11 && turnPage(1) && armorStatTenths[0]==21 && turnPage(-1) && armorStatTenths[0]==11);
+    REQUIRE(input(0,2) && row==1); // Strike Defense (default 1.5x)
+    REQUIRE(input(0,8) && armorStatTenths[0]==16 && turnPage(1) && armorStatTenths[0]==26 && turnPage(-1) && armorStatTenths[0]==16);
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==49 && armorStatTenths[0]==11);
+    REQUIRE(armorTargetPercent==49 && armorStatTenths[0]==16);
     // A reset button held while the panel opens does nothing until it is pressed again.
     resetBtn=TRUE; openArmor(image);
-    REQUIRE(input(0,0) && input(0,0) && armorTargetPercent==49 && armorStatTenths[0]==11);
+    REQUIRE(input(0,0) && input(0,0) && armorTargetPercent==49 && armorStatTenths[0]==16);
     resetBtn=FALSE; REQUIRE(input(0,0));
-    resetBtn=TRUE; REQUIRE(input(0,0) && armorTargetPercent==50 && armorStatTenths[0]==10);
+    resetBtn=TRUE; REQUIRE(input(0,0) && armorTargetPercent==50 && armorStatTenths[0]==15);
     resetBtn=FALSE; REQUIRE(input(0,0));
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==50 && armorStatTenths[0]==10);
+    REQUIRE(armorTargetPercent==50 && armorStatTenths[0]==15);
     REQUIRE(confirmQuality(image) && armorMode && qualityOwner==image);
     REQUIRE(renderer.draw(chain.p,true)==S_OK);
     {
