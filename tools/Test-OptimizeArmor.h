@@ -42,7 +42,7 @@ static void *optGetInfo(const ArmorItemRef *ref, BYTE *info)
     if (ref->uid == 103) { *(float *)(info + 0x00) = 60.0f; *(float *)(info + 0x18) = 20.0f; *(float *)(info + 0x94) = 5.0f; }
     if (ref->uid == 104) { *(float *)(info + 0x00) = 200.0f; *(float *)(info + 0x94) = 15.0f; }
     if (ref->uid == 105) { *(float *)(info + 0x00) = 80.0f; *(float *)(info + 0x34) = 15.0f; *(float *)(info + 0x94) = 10.0f; }
-    if (ref->uid == 106) { *(float *)(info + 0x00) = 70.0f; *(float *)(info + 0x94) = 20.0f; } // too heavy with 103+105 (5+10+20=35 > 25)
+    if (ref->uid == 106) { *(float *)(info + 0x00) = 70.0f; *(float *)(info + 0x94) = 11.0f; } // 5+10+11=26 only fits with the Penal Mask (25 + 50% of 2.1)
     return info;
 }
 static void optEquipSlot(BYTE *inventory, int slot, BYTE *bagSlotPtr)
@@ -59,8 +59,8 @@ static void optSetTexture(BYTE *icon, void *texture, int name, int layer)
 }
 static void optRefreshTop(BYTE *equipTop)
 {
-    // Only the filled head and arms slots drop their freed icon, and before the refresh shows them.
-    for (int s = 0; s < 4; ++s) if (!optIcons[s].texture != (s == 0 || s == 2)) abort();
+    // Only the filled head, arms and legs slots drop their freed icon, and before the refresh shows them.
+    for (int s = 0; s < 4; ++s) if (!optIcons[s].texture != (s != 1)) abort();
     if (equipTop && equipTop[0x52a] == 1) ++optRefreshCalls;
 }
 static void optClearPreview(BYTE *sub, const ArmorItemRef *ref) { (void)sub; if (ref->uid == 0xffff) ++optClearCalls; }
@@ -118,12 +118,12 @@ static int testOptimizeArmorEndToEnd(void)
     *(BYTE **)(manager + 0x22e0) = optMockFrontend;
     *(int *)(optMockStats + 0xc0) = 20; // STR = 20
 
-    // Populate carried armor: Symbol of Avarice (head), broken helm, high-STR helm, good helm, chest (slot occupied!), gauntlets, heavy legs.
+    // Populate carried armor: Symbol of Avarice (head), broken helm, high-STR helm, Penal Mask, chest (slot occupied!), gauntlets, heavy legs.
     const struct { int idx, id; BYTE cat; uint16_t uid; } items[] = {
         {0, 21710100, 2, 100},
         {1, 20000001, 2, 101},
         {2, 20000002, 2, 102},
-        {3, 20000003, 2, 103},
+        {3, 26260100, 2, 103},
         {4, 20000004, 3, 104},
         {5, 20000005, 4, 105},
         {6, 20000006, 5, 106}
@@ -142,7 +142,7 @@ static int testOptimizeArmorEndToEnd(void)
     optEquipActive = 1; optHelpOpen = 0;
 
     onEquipHelp(equipTop);
-    CHECK(optEquippedSlots[0] == 103 && optEquippedSlots[1] == -1 && optEquippedSlots[2] == 105 && optEquippedSlots[3] == -1);
+    CHECK(optEquippedSlots[0] == 103 && optEquippedSlots[1] == -1 && optEquippedSlots[2] == 105 && optEquippedSlots[3] == 106);
     CHECK(optRefreshCalls == 1 && optClearCalls == 1 && optConfirmSoundCalls == 1 && optErrorSoundCalls == 0);
 
     // When all 4 slots are filled, plays error sound without changing anything.

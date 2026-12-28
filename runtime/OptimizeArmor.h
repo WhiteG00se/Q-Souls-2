@@ -39,6 +39,85 @@ static double ds2ArmorScore(const BYTE *info, const LONG tenths[ArmorStatCount])
     return scoreArmorStats(phys, stats, tenths);
 }
 
+typedef enum {
+    ArmorAddsStrength, ArmorAddsDexterity, ArmorAddsIntelligence, ArmorAddsFaith, // Same order as attributes below.
+    ArmorAddsSpellSlot, ArmorAddsVigor, ArmorAddsEndurance, ArmorAddsVitality, ArmorAddsAdaptability,
+    ArmorAddsEquipLoad, ArmorAddsMaxHp // Percent
+} ArmorEffect;
+
+// From the game's SpEffectArmor.emevd; every upgrade level has the same bonus.
+static const struct { int id; ArmorEffect effect; float amount; } ds2ArmorEffects[] = {
+    {21230100, ArmorAddsIntelligence, 2.0f}, // Moon Hat
+    {21360100, ArmorAddsEquipLoad, 1.0f}, // Helm of Aurous
+    {21360101, ArmorAddsEquipLoad, 1.5f}, // Armor of Aurous
+    {21360102, ArmorAddsEquipLoad, 1.0f}, // Gauntlets of Aurous
+    {21360103, ArmorAddsEquipLoad, 1.5f}, // Leggings of Aurous
+    {21470100, ArmorAddsIntelligence, 1.0f}, // Moon Butterfly Hat
+    {21501100, ArmorAddsSpellSlot, 1.0f}, // Black Witch Hat
+    {21502100, ArmorAddsMaxHp, -10.0f}, // Black Witch Domino Mask
+    {21650100, ArmorAddsDexterity, 1.0f}, {21650100, ArmorAddsEndurance, 1.0f}, {21650100, ArmorAddsFaith, 1.0f}, {21650100, ArmorAddsIntelligence, 1.0f}, {21650100, ArmorAddsStrength, 1.0f},
+    {21650100, ArmorAddsVigor, -1.0f}, {21650100, ArmorAddsVitality, -1.0f}, // Crown of the Sunken King
+    {21690103, ArmorAddsEndurance, 1.0f}, {21690103, ArmorAddsVigor, 2.0f}, // Flower Skirt
+    {22060100, ArmorAddsFaith, 1.0f}, // White Priest Headpiece
+    {22062100, ArmorAddsFaith, 1.0f}, // Priestess Headpiece
+    {22180100, ArmorAddsIntelligence, 1.0f}, // Black Hollow Mage Hood
+    {22182100, ArmorAddsIntelligence, 1.0f}, // White Hollow Mage Hood
+    {22310100, ArmorAddsIntelligence, 1.0f}, // Archdrake Helm
+    {22360100, ArmorAddsFaith, 1.0f}, {22360100, ArmorAddsIntelligence, 1.0f}, // Dark Mask
+    {22370100, ArmorAddsIntelligence, 2.0f}, // Warlock Mask
+    {22480100, ArmorAddsFaith, 2.0f}, {22480100, ArmorAddsIntelligence, -1.0f}, // Peasant Hat
+    {22480101, ArmorAddsAdaptability, 2.0f}, {22480101, ArmorAddsIntelligence, -1.0f}, // Peasant Attire
+    {22480102, ArmorAddsAdaptability, 2.0f}, {22480102, ArmorAddsIntelligence, -1.0f}, // Peasant Long Gloves
+    {22480103, ArmorAddsAdaptability, 2.0f}, {22480103, ArmorAddsIntelligence, -1.0f}, // Peasant Trousers
+    {23070100, ArmorAddsVitality, 2.0f}, // Vengarl's Helm
+    {23160100, ArmorAddsIntelligence, 3.0f}, // Desert Sorceress Hood
+    {23171100, ArmorAddsFaith, 1.0f}, {23171100, ArmorAddsIntelligence, 1.0f}, // Dragon Sage Hood
+    {23330100, ArmorAddsEndurance, 1.0f}, {23330100, ArmorAddsVitality, 1.0f}, // Velstadt's Helm
+    {25040100, ArmorAddsFaith, 1.0f}, // Looking Glass Mask
+    {25060102, ArmorAddsFaith, 1.0f}, // Agdayne's Cuffs
+    {25090100, ArmorAddsFaith, 1.0f}, {25090100, ArmorAddsIntelligence, 1.0f}, // Leydia Black Hood
+    {25100100, ArmorAddsFaith, 2.0f}, // Insolent Helm
+    {25130100, ArmorAddsFaith, 3.0f}, {25130100, ArmorAddsIntelligence, 3.0f}, // King's Crown
+    {26260100, ArmorAddsEquipLoad, 3.0f}, // Penal Mask
+    {27510100, ArmorAddsDexterity, 2.0f}, {27510100, ArmorAddsEndurance, 1.0f}, // Cale's Helm
+    {27550100, ArmorAddsAdaptability, 2.0f}, // Mad Warrior Mask
+    {27680100, ArmorAddsFaith, 2.0f}, {27680100, ArmorAddsIntelligence, 2.0f}, // Black Hood
+    {27690100, ArmorAddsFaith, 1.0f}, // Saint's Hood
+    {27700100, ArmorAddsFaith, 1.0f}, {27700100, ArmorAddsIntelligence, 1.0f}, // Hexer's Hood
+    {27710100, ArmorAddsIntelligence, 3.0f}, // Chaos Hood
+};
+
+static void addDs2ArmorEffects(ArmorCandidate *c, int id, float maxLoad, int targetPercent, const int attributes[4])
+{
+    enum {
+        HpPercentScore = 190, // Simulated: 1% max HP prevents as many deaths as 190 defense points.
+        VigorScore = 300,     // About 1.5% max HP per level.
+        LevelScore = 100,
+        InvestedLevel = 20    // Attack stats only matter to characters that use them.
+    };
+    for (size_t i = 0; i < ARRAYSIZE(ds2ArmorEffects); ++i) {
+        if (ds2ArmorEffects[i].id != id) continue;
+        ArmorEffect effect = ds2ArmorEffects[i].effect;
+        double amount = ds2ArmorEffects[i].amount, load = 0.0, score = amount * LevelScore;
+        if (effect <= ArmorAddsFaith) {
+            if (attributes[effect] < InvestedLevel) score = 0.0;
+        } else if (effect == ArmorAddsSpellSlot) {
+            if (max(attributes[ArmorAddsIntelligence], attributes[ArmorAddsFaith]) < InvestedLevel) score = 0.0;
+        } else if (effect == ArmorAddsVigor) {
+            score = amount * VigorScore;
+        } else if (effect == ArmorAddsVitality) {
+            // A level is worth 0.3 to 1.5 load, up to 2.2 with every load bonus: assume the worst to never exceed the target.
+            load = amount * (amount > 0.0 ? 0.3 : 2.2);
+        } else if (effect == ArmorAddsEquipLoad) {
+            load = maxLoad * amount / 100.0;
+            score = 0.0;
+        } else if (effect == ArmorAddsMaxHp) {
+            score = amount * HpPercentScore;
+        }
+        addArmorBonus(c, load, targetPercent, score);
+    }
+}
+
 static void playScholarEquipSound(BOOL ok)
 {
     if (ok) {
@@ -110,10 +189,10 @@ static BOOL optimizeScholarArmor(BYTE *equipTop)
         if (!lists[s]) goto cleanup;
     }
 
-    int effStr = *(int *)(playerStats + 0xc0);
-    int effDex = *(int *)(playerStats + 0xd8);
-    int effInt = *(int *)(playerStats + 0xf0);
-    int effFth = *(int *)(playerStats + 0x108);
+    const int attributes[4] = { // Strength, Dexterity, Intelligence, Faith
+        *(int *)(playerStats + 0xc0), *(int *)(playerStats + 0xd8),
+        *(int *)(playerStats + 0xf0), *(int *)(playerStats + 0x108)
+    };
     void (*getReqs)(const ArmorItemRef *, int *) = (void (*)(const ArmorItemRef *, int *))(scholarBase + 0x380b0);
     void *(*getInfo)(const ArmorItemRef *, BYTE *) = (void *(*)(const ArmorItemRef *, BYTE *))(scholarBase + 0x35190);
 
@@ -127,7 +206,7 @@ static BOOL optimizeScholarArmor(BYTE *equipTop)
         ArmorItemRef ref = {0, 0, *(uint16_t *)(slot + 0x1c), 0};
         int req[4] = {0, 0, 0, 0};
         getReqs(&ref, req);
-        if (effStr < req[0] || effDex < req[1] || effInt < req[2] || effFth < req[3]) continue;
+        if (attributes[0] < req[0] || attributes[1] < req[1] || attributes[2] < req[2] || attributes[3] < req[3]) continue;
         _Alignas(16) BYTE info[0xb0] = {0};
         getInfo(&ref, info);
         if (!info[0xac] || *(float *)(info + 0x8c) <= 0.0f) continue;
@@ -135,6 +214,7 @@ static BOOL optimizeScholarArmor(BYTE *equipTop)
         c.weight = *(float *)(info + 0x94);
         c.score = ds2ArmorScore(info, tenths);
         c.token = i;
+        addDs2ArmorEffects(&c, spellId(slot), maxLoad, targetPercent, attributes);
         lists[s][counts[s]++] = c;
     }
 

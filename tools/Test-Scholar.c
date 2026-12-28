@@ -641,6 +641,32 @@ int wmain(int argc, wchar_t **argv)
         int partial[4] = {2, 0, 2, 2};
         CHECK(solveArmorSlots(slots, partial, 50.0f, 100.0f, 70, chosen) && chosen[1] == -1);
         CHECK(!solveArmorSlots(slots, counts, 71.0f, 100.0f, 70, chosen));
+        // A load-raising piece makes room for a piece that is too heavy on its own, but never beyond the target.
+        ArmorCandidate mask = {4.0f, 10.0, 1}, heavy = {6.0f, 50.0, 2};
+        addArmorBonus(&mask, 10.0, 50, 0.0); // 4 weight - 50% of 10 = -1
+        const ArmorCandidate *loadSlots[4] = {&mask, NULL, &heavy, NULL};
+        int loadCounts[4] = {1, 0, 1, 0};
+        CHECK(solveArmorSlots(loadSlots, loadCounts, 44.9f, 100.0f, 50, chosen) && chosen[0] == 1 && chosen[2] == 2);
+        CHECK(solveArmorSlots(loadSlots, loadCounts, 45.0f, 100.0f, 50, chosen) && chosen[0] == 1 && chosen[2] == -1);
+        CHECK(solveArmorSlots(loadSlots, loadCounts, 50.5f, 100.0f, 50, chosen) && chosen[0] == 1 && chosen[2] == -1);
+        // Item, strength/dexterity/intelligence/faith, then the expected weight (from 5) and score (from 1000) at 100 load and 50%.
+        static const struct { int id, attributes[4]; float weight; double score; } effects[] = {
+            {26260100, {6, 6, 6, 6}, 3.5f, 1000}, // Penal Mask
+            {23070100, {6, 6, 6, 6}, 4.7f, 1200}, // Vengarl's Helm
+            {25130100, {40, 40, 6, 6}, 5.0f, 1000}, // King's Crown without and with intelligence
+            {25130100, {6, 6, 40, 6}, 5.0f, 1300},
+            {21501100, {6, 6, 6, 30}, 5.0f, 1100}, // Black Witch Hat
+            {21690103, {6, 6, 6, 6}, 5.0f, 1700}, // Flower Skirt
+            {21650100, {6, 6, 6, 6}, 6.1f, 700}, // Crown of the Sunken King: also lowers vigor and vitality
+            {22480101, {6, 6, 40, 6}, 5.0f, 1100}, // Peasant Attire: also lowers intelligence
+            {21502100, {6, 6, 6, 6}, 5.0f, -900}, // Black Witch Domino Mask
+            {22510100, {40, 40, 40, 40}, 5.0f, 1000} // Ironclad Helm: no bonus
+        };
+        for (size_t i = 0; i < ARRAYSIZE(effects); ++i) {
+            ArmorCandidate c = {5.0f, 1000.0, 0};
+            addDs2ArmorEffects(&c, effects[i].id, 100.0f, 50, effects[i].attributes);
+            CHECK(fabs(c.weight - effects[i].weight) < 1e-3 && fabs(c.score - effects[i].score) < 1e-3);
+        }
     }
     CHECK(!testLevelCursor() && !testLevel() && !testLowerLevel());
     CHECK(!memcmp(image+0xf3a7d, "\x48\x8d\x15\x84\x93\xfc\x00", 7));
