@@ -297,6 +297,10 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     REQUIRE(input(0,8) && armorStatTenths[0]==11 && turnPage(1) && armorStatTenths[0]==21 && turnPage(-1) && armorStatTenths[0]==11);
     loadArmorSettings(ini);
     REQUIRE(armorTargetPercent==49 && armorStatTenths[0]==11);
+    // A reset button held while the panel opens does nothing until it is pressed again.
+    resetBtn=TRUE; openArmor(image);
+    REQUIRE(input(0,0) && input(0,0) && armorTargetPercent==49 && armorStatTenths[0]==11);
+    resetBtn=FALSE; REQUIRE(input(0,0));
     resetBtn=TRUE; REQUIRE(input(0,0) && armorTargetPercent==50 && armorStatTenths[0]==10);
     resetBtn=FALSE; REQUIRE(input(0,0));
     loadArmorSettings(ini);

@@ -63,6 +63,7 @@ void *qualityOwner=nullptr;
 const SellText *confirming=nullptr; // The panel asks this instead of showing the settings.
 enum { ConfirmSell, ConfirmUpgrade, ConfirmLower } confirmKind=ConfirmSell;
 bool armorMode=false;
+BOOL lastReset;
 unsigned offeredSouls;
 enum { AnswerYes, AnswerNo, AnswerCount };
 bool saveError=false;
@@ -326,6 +327,7 @@ extern "C" void openArmor(void *group)
     qualityOwner=group;
     confirming=nullptr;
     armorMode=true;
+    lastReset=TRUE; // A button held from before must be released first.
     burning=false;
     burnStatus[0]=0;
     saveError=false;
@@ -430,7 +432,6 @@ extern "C" BOOL qualityInput(void *group, BYTE inactive, const DWORD *buttons)
     }
     int rows=armorMode ? armorRowCount : confirming ? AnswerCount : rowCount;
     static int lastPage;
-    static BOOL lastReset;
     static ULONGLONG pageRepeatAt;
     int page=armorMode || (!confirming && row==capRow) ? pageDirection() : 0;
     BOOL reset=armorMode ? resetPressed() : FALSE;
