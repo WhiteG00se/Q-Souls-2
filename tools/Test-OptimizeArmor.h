@@ -50,7 +50,19 @@ static void optEquipSlot(BYTE *inventory, int slot, BYTE *bagSlotPtr)
     (void)inventory;
     if (slot >= 6 && slot <= 9) optEquippedSlots[slot - 6] = *(uint16_t *)(bagSlotPtr + 0x1c);
 }
-static void optRefreshTop(BYTE *equipTop) { if (equipTop && equipTop[0x52a] == 1) ++optRefreshCalls; }
+static struct { void **vtable; void *texture; } optIcons[4];
+static BYTE optStaleTexture;
+static void optSetTexture(BYTE *icon, void *texture, int name, int layer)
+{
+    if (name || layer != 1) abort();
+    ((void **)icon)[1] = texture;
+}
+static void optRefreshTop(BYTE *equipTop)
+{
+    // Only the filled head and arms slots drop their freed icon, and before the refresh shows them.
+    for (int s = 0; s < 4; ++s) if (!optIcons[s].texture != (s == 0 || s == 2)) abort();
+    if (equipTop && equipTop[0x52a] == 1) ++optRefreshCalls;
+}
 static void optClearPreview(BYTE *sub, const ArmorItemRef *ref) { (void)sub; if (ref->uid == 0xffff) ++optClearCalls; }
 static void optInitSound(BYTE *buf, int id) { *(int *)buf = id; }
 static void optPlayConfirm(BYTE *buf) { if (*(int *)buf == ScholarConfirmSound) ++optConfirmSoundCalls; }
@@ -67,6 +79,16 @@ static int testOptimizeArmorEndToEnd(void)
     memset(equipTop, 0, sizeof(equipTop));
     topVt[0x48 / 8] = (void *)optIsActive;
     *(void **)equipTop = topVt;
+
+    static _Alignas(8) BYTE scene[0x7428 + 0x24*0x58];
+    static void *iconVt[0xe8 / 8];
+    iconVt[0xe0 / 8] = (void *)optSetTexture;
+    *(BYTE **)(equipTop + 0xd0) = scene;
+    for (int s = 0; s < 4; ++s) {
+        optIcons[s].vtable = iconVt;
+        optIcons[s].texture = &optStaleTexture;
+        *(void **)(scene + 0x7428 + (0x20 + s)*0x58 + 0x20) = &optIcons[s];
+    }
 
     BYTE *saved = scholarBase;
     scholarBase = VirtualAlloc(NULL, ImageSize, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);

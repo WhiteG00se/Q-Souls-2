@@ -51,6 +51,16 @@ static void playScholarEquipSound(BOOL ok)
     }
 }
 
+// A slot's icon keeps pointing at its last texture, which the game frees once the armor is taken off.
+// The refresh shows the icon before the new texture has loaded, so go back to the layout's own image first.
+static void clearArmorIcon(BYTE *equipTop, int armor)
+{
+    enum { Scene = 0xd0, Cells = 0x7428, CellSize = 0x58, FirstArmorCell = 0x20, CellIcon = 0x20, SetTexture = 0xe0, IconLayer = 1 };
+    BYTE *cell = *(BYTE **)(equipTop + Scene) + Cells + (FirstArmorCell + armor)*CellSize;
+    BYTE *icon = *(BYTE **)(cell + CellIcon);
+    if (icon) ((void (*)(BYTE *, void *, int, int))(*(void ***)icon)[SetTexture / 8])(icon, NULL, 0, IconLayer);
+}
+
 static BOOL optimizeScholarArmor(BYTE *equipTop)
 {
     BYTE *manager = *(BYTE **)(scholarBase + 0x16148f0);
@@ -135,6 +145,7 @@ static BOOL optimizeScholarArmor(BYTE *equipTop)
         for (int s = 0; s < 4; ++s) {
             if (chosen[s] >= 0) {
                 equipSlot(inventory, ScholarArmorSlotStart + s, bagSlot(bag, chosen[s]));
+                clearArmorIcon(equipTop, s);
                 equippedAny = TRUE;
             }
         }
@@ -166,6 +177,15 @@ static BOOL optimizeArmorLayout(BYTE *image)
     return !memcmp(image + 0x950a0, "\x40\x53\x48\x83\xec\x20\x48\x8b\x01\x48\x8b\xd9\xff\x50\x48\x84", 16) &&
            !memcmp(image + 0x95160, "\x40\x53\x48\x83\xec\x50\x48\x8b\x05\xe3\xca\x54\x01\x48\x33\xc4", 16) &&
            !memcmp(image + 0x97150, "\x40\x55\x41\x54\x41\x56\x41\x57\x48\x8d\xac\x24", 12) &&
+           // Slot icons: cell address, icon and texture call, the cleared texture, and the four armor cells.
+           !memcmp(image + 0x9723b, "\x49\x8b\x96\xd0\x00\x00\x00", 7) &&
+           !memcmp(image + 0x97252, "\x48\x81\xc2\x28\x74\x00\x00", 7) &&
+           !memcmp(image + 0x9727d, "\x48\x63\x4f\x10\x48\x6b\xc9\x58", 8) &&
+           !memcmp(image + 0x98db9, "\x48\x8b\x52\x20", 4) &&
+           !memcmp(image + 0x40c23, "\x44\x8b\xcd\x45\x33\xc0\x48\x8b\xce\x41\xff\x92\xe0\x00\x00\x00", 16) &&
+           !memcmp(image + 0xb6f0fa, "\x49\x8b\xf8\x48\x8b\xd9\x4d\x85\xc0\x75\x15\x48\xc7\x01\x00\x00\x00\x00", 18) &&
+           *(DWORD *)(image + 0x106fa1f) == 0x20 && *(DWORD *)(image + 0x106f852) == 0x21 &&
+           *(DWORD *)(image + 0x106f9d2) == 0x22 && *(DWORD *)(image + 0x106fd72) == 0x23 &&
            !memcmp(image + 0x8f7c0, "\x40\x55\x56\x57\x41\x54\x41\x57\x48\x8d\xac\x24", 12) &&
            !memcmp(image + 0x35190, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x48\x89", 12) &&
            !memcmp(image + 0x380b0, "\x40\x53\x48\x81\xec\xe0\x00\x00\x00\x48\x8b\x05", 12) &&
