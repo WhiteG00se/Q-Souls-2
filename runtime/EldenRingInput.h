@@ -175,17 +175,29 @@ static BOOL changeGrip(BYTE *player, int grip, int use)
     return TRUE;
 }
 
-// Y + RB / LB two-hand a weapon straight from a power stance, where the game's Y only goes back to one hand.
+// The grip for Y + RB / LB while the game sees that Y press.
+static int padGrip(ULONGLONG now)
+{
+    for (int i = 0; i < XUSER_MAX_COUNT; ++i)
+        if (padPulsing(&remappedPads[i].y, now)) return remappedPads[i].chord & XINPUT_GAMEPAD_LEFT_SHOULDER ? GripLeft : GripRight;
+    return 0;
+}
+
+// Y + RB / LB two-hand a weapon straight from a power stance or the other two-handed weapon,
+// where the game's Y only goes back to one hand.
 // Returns whether a choice is still waiting or was just applied.
 static BOOL chooseGrip(BYTE *player, const WeaponHands *hands, DWORD *buttons)
 {
     ULONGLONG now = GetTickCount64();
-    if ((buttons[AttackPressed] & TwoHand) && eldenRingInputs && (powerStance(hands) || leftUse == LeftLowered)) {
+    int wanted = padGrip(now);
+    BOOL other = wanted && hands->grip == (wanted == GripLeft ? GripRight : GripLeft);
+    if ((buttons[AttackPressed] & TwoHand) && eldenRingInputs && (powerStance(hands) || leftUse == LeftLowered || other)) {
         twoHandTaken = TRUE;
-        chosenGrip = GripRight;
+        chosenGrip = wanted ? wanted : GripRight;
         chosenTime = now;
+        // The long press for the left weapon would hold up the next combination.
         for (int i = 0; i < XUSER_MAX_COUNT; ++i)
-            if ((remappedPads[i].chord & XINPUT_GAMEPAD_LEFT_SHOULDER) && padPulsing(&remappedPads[i].y, now)) chosenGrip = GripLeft;
+            if (padPulsing(&remappedPads[i].y, now)) remappedPads[i].y.until = now;
     }
     if (twoHandTaken) {
         twoHandTaken = !!((buttons[AttackPressed] | buttons[AttackHeld]) & TwoHand);

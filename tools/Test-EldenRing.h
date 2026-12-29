@@ -125,7 +125,7 @@ static int testStance(DWORD button)
 static BOOL twoHandFrames(WORD chord, int grip)
 {
     remappedPads[0] = (PadRemap){.chord = chord, .y = {0, GetTickCount64() + 60000}};
-    BOOL expected = attackFrame(TwoHand, TwoHand, grip, 0, 0);
+    BOOL expected = attackFrame(TwoHand, TwoHand, grip, 0, 0) && !padPulsing(&remappedPads[0].y, GetTickCount64());
     for (int i = 0; i < 3; ++i) expected = attackFrame(0, TwoHand, grip, 0, 0) && expected;
     DWORD native[3] = {0, 0, TwoHand};
     readAttackButtons(attackPad, native, NULL);
@@ -143,6 +143,22 @@ static int testGrips(void)
     fixedHand = -1;
     PAD_CHECK(attackFrame(0, 0, GripStance, 0, 0) && attackFrame(0, 0, GripStance, 0, 0));
     PAD_CHECK(twoHandFrames(RB, GripRight));
+    // The other shoulder button switches directly, also with weapons that do not allow a power stance.
+    for (int fits = 0; fits < 2; ++fits) {
+        stanceFits = fits;
+        PAD_CHECK(twoHandFrames(LB, GripLeft) && leftUse == LeftChosen && attackFrame(0, 0, GripLeft, 0, 0));
+        PAD_CHECK(twoHandFrames(RB, GripRight) && attackFrame(0, 0, GripRight, 0, 0) && !leftUse);
+        hands = (WeaponHands){.grip = GripLeft}; // two-handed by the game
+        PAD_CHECK(twoHandFrames(RB, GripRight) && attackFrame(0, 0, GripRight, 0, 0));
+    }
+    // The same one leaves the press to the game.
+    remappedPads[0] = (PadRemap){.chord = RB, .y = {0, GetTickCount64() + 60000}};
+    PAD_CHECK(attackFrame(TwoHand, TwoHand, GripRight, TwoHand, TwoHand));
+    remappedPads[0].chord = LB;
+    hands = (WeaponHands){.grip = GripLeft};
+    PAD_CHECK(attackFrame(TwoHand, TwoHand, GripLeft, TwoHand, TwoHand));
+    hands = (WeaponHands){.grip = GripRight};
+    remappedPads[0] = (PadRemap){0};
     // From there the game's own Y press goes back to one hand.
     PAD_CHECK(attackFrame(TwoHand, TwoHand, GripRight, TwoHand, TwoHand));
     hands.grip = GripReady;
