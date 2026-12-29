@@ -14,15 +14,15 @@ enum {
     ArmorTargetMin = 1,
     ArmorTargetMax = 100,
     ArmorTenthsMax = 999,
-    ArmorStatCount = 12
+    ArmorStatCount = 9
 };
 
 // Defaults for Dark Souls II: SotFS (Base = Physical Defense at 1.0x):
-// Strike, Slash, Thrust, Magic, Fire, Lightning, Dark, Poise, Poison, Bleed, Petrify, Curse (in tenths).
-// Simulated from the game's enemy attacks (bosses weighted higher) for the most effective HP:
+// Strike, Slash, Thrust, Magic, Fire, Lightning, Dark, Poise, Status (in tenths).
+// Simulated from the game's NG+ enemy attacks (bosses weighted higher) for the most effective HP:
 // nearly all physical hits are strike, slash or thrust, and elemental defenses are percentages (10 pts = 1%).
-// Poise is about 15-20% as influential as the physical defenses.
-#define ARMOR_DEFAULT_TENTHS {15, 12, 3, 5, 15, 3, 6, 35, 2, 4, 3, 1}
+// Poise and Status (the average of all status resistances) are a preference, not simulated.
+#define ARMOR_DEFAULT_TENTHS {15, 12, 3, 5, 17, 4, 7, 10, 1}
 static const int armorDefaultTenths[ArmorStatCount] = ARMOR_DEFAULT_TENTHS;
 
 extern volatile LONG armorTargetPercent;

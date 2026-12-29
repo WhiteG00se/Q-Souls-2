@@ -623,9 +623,11 @@ int wmain(int argc, wchar_t **argv)
         *(float *)(info + 0x18) = 50.0f;  // fire (+0x18)
         *(float *)(info + 0x14) = 20.0f;  // lightning (+0x14)
         *(float *)(info + 0x34) = 10.0f;  // poise (+0x34)
-        LONG tenths[ArmorStatCount] = {0, 0, 0, 0, 12, 8, 0, 20, 0, 0, 0, 0};
-        // 100 + 50*1.2 + 20*0.8 + 10*2.0 = 100 + 60 + 16 + 20 = 196.
-        CHECK(fabs(ds2ArmorScore(info, tenths) - 196.0) < 1e-4);
+        LONG tenths[ArmorStatCount] = {0, 0, 0, 0, 12, 8, 0, 20, 10};
+        *(float *)(info + 0x20) = 10.0f; *(float *)(info + 0x24) = 20.0f; // poison, bleed
+        *(float *)(info + 0x2c) = 30.0f; *(float *)(info + 0x30) = 60.0f; // petrify, curse
+        // 100 + 50*1.2 + 20*0.8 + 10*2.0 + average status 30*1.0 = 226.
+        CHECK(fabs(ds2ArmorScore(info, tenths) - 226.0) < 1e-4);
         ArmorCandidate h[] = {{5.0f, 30.0, 1}, {10.0f, 55.0, 2}};
         ArmorCandidate b[] = {{10.0f, 60.0, 3}, {15.0f, 80.0, 4}};
         ArmorCandidate a[] = {{4.0f, 20.0, 5}, {8.0f, 45.0, 6}};
@@ -656,10 +658,10 @@ int wmain(int argc, wchar_t **argv)
             {25130100, {40, 40, 6, 6}, 5.0f, 1000}, // King's Crown without and with intelligence
             {25130100, {6, 6, 40, 6}, 5.0f, 1300},
             {21501100, {6, 6, 6, 30}, 5.0f, 1100}, // Black Witch Hat
-            {21690103, {6, 6, 6, 6}, 5.0f, 1700}, // Flower Skirt
-            {21650100, {6, 6, 6, 6}, 6.1f, 700}, // Crown of the Sunken King: also lowers vigor and vitality
+            {21690103, {6, 6, 6, 6}, 5.0f, 1500}, // Flower Skirt
+            {21650100, {6, 6, 6, 6}, 6.1f, 800}, // Crown of the Sunken King: also lowers vigor and vitality
             {22480101, {6, 6, 40, 6}, 5.0f, 1100}, // Peasant Attire: also lowers intelligence
-            {21502100, {6, 6, 6, 6}, 5.0f, -900}, // Black Witch Domino Mask
+            {21502100, {6, 6, 6, 6}, 5.0f, -600}, // Black Witch Domino Mask
             {22510100, {40, 40, 40, 40}, 5.0f, 1000} // Ironclad Helm: no bonus
         };
         for (size_t i = 0; i < ARRAYSIZE(effects); ++i) {

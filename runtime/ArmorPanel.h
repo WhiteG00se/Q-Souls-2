@@ -21,10 +21,7 @@ constexpr ArmorStatDef armorStats[ArmorStatCount] = {
     {L"Lightning Defense", L"Lightning"},
     {L"Dark Defense", L"Dark"},
     {L"Poise", L"Poise"},
-    {L"Poison Resistance", L"Poison"},
-    {L"Bleed Resistance", L"Bleed"},
-    {L"Petrify Resistance", L"Petrify"},
-    {L"Curse Resistance", L"Curse"}
+    {L"Status Resistances (average)", L"Status"}
 };
 
 constexpr int armorRowCount = 1 + ArmorStatCount;
@@ -70,7 +67,7 @@ bool resetArmorSettings(const wchar_t *path)
     return true;
 }
 
-int armorPanelHeight(int height) { return height * 35; }
+int armorPanelHeight(int height) { return height * 148 / 5; }
 
 BOOL drawArmorPanel(HDC dc, int width, int height, int selectedRow, bool failed)
 {
@@ -99,7 +96,7 @@ BOOL drawArmorPanel(HDC dc, int width, int height, int selectedRow, bool failed)
     const wchar_t *status = failed ? L"Could not save settings" :
         L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Y / R: Reset defaults. SELECT on Equipment screen.";
     SetTextColor(dc, RGB(255, 255, 255));
-    RECT statusBox = {height * 3, height * 29, width - height * 3, armorPanelHeight(height) - height};
+    RECT statusBox = {height * 3, height * 118 / 5, width - height * 3, armorPanelHeight(height) - height};
     return DrawTextW(dc, status, -1, &statusBox, DT_LEFT | DT_TOP | DT_NOPREFIX | DT_WORDBREAK) && drawn;
 }
 }

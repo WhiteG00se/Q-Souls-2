@@ -288,7 +288,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
     // Optimize Armor panel: rendering, defaults, D-pad 1%/0.1x, LB/RB 10%/1.0x, INI persistence.
     WritePrivateProfileStringW(L"OptimizeArmor",nullptr,nullptr,ini);
     loadArmorSettings(ini);
-    REQUIRE(armorTargetPercent==50 && armorStatTenths[4]==15 && armorStatTenths[7]==35);
+    REQUIRE(armorTargetPercent==50 && armorStatTenths[4]==17 && armorStatTenths[7]==10 && armorStatTenths[8]==1);
     openArmor(image);
     REQUIRE(armorMode && renderer.draw(chain.p,true)==S_OK);
     REQUIRE(input(0,4) && armorTargetPercent==49 && GetPrivateProfileIntW(L"OptimizeArmor",L"EquipWeightPercent",0,ini)==49);
@@ -315,7 +315,7 @@ extern "C" int testOverlay(const wchar_t *root, BYTE *image, const wchar_t *temp
         RECT box={0,0,26*21,0};
         DrawTextW(dc,L"D-pad: 1% / 0.1x. LB/RB or PgDn/PgUp: 10% / 1.0x. Y / R: Reset defaults. SELECT on Equipment screen.",-1,&box,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK);
         SelectObject(dc,previous); DeleteObject(font); DeleteDC(dc);
-        REQUIRE(box.bottom<=armorPanelHeight(26)-26*30);
+        REQUIRE(box.bottom<=armorPanelHeight(26)-26*123/5);
     }
     REQUIRE(cancelQuality(image) && !armorMode && !qualityOwner);
     // Burn Boss Souls panel: switch left/right with wrap, burn stack, burn last, render empty, close with B.

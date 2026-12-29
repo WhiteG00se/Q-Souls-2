@@ -31,10 +31,8 @@ static double ds2ArmorScore(const BYTE *info, const LONG tenths[ArmorStatCount])
         *(const float *)(info + 0x14),
         *(const float *)(info + 0x1c),
         *(const float *)(info + 0x34),
-        *(const float *)(info + 0x20),
-        *(const float *)(info + 0x24),
-        *(const float *)(info + 0x2c),
-        *(const float *)(info + 0x30)
+        (*(const float *)(info + 0x20) + *(const float *)(info + 0x24) +
+         *(const float *)(info + 0x2c) + *(const float *)(info + 0x30)) / 4.0f
     };
     return scoreArmorStats(phys, stats, tenths);
 }
@@ -90,8 +88,8 @@ static const struct { int id; ArmorEffect effect; float amount; } ds2ArmorEffect
 static void addDs2ArmorEffects(ArmorCandidate *c, int id, float maxLoad, int targetPercent, const int attributes[4])
 {
     enum {
-        HpPercentScore = 190, // Simulated: 1% max HP prevents as many deaths as 190 defense points.
-        VigorScore = 300,     // About 1.5% max HP per level.
+        HpPercentScore = 160, // Simulated for NG+: 1% max HP is worth as much as 160 defense points.
+        VigorScore = 200,     // About 1.2% max HP per level at 40-50 Vigor.
         LevelScore = 100,
         InvestedLevel = 20    // Attack stats only matter to characters that use them.
     };
