@@ -25,10 +25,10 @@
 - Heal, Med Heal, Great Heal and Great Heal Excerpt heal allies within 40 m for the same amount; Soothing & Bountiful Sunlight reach 60 m
 - Ripostes and guard-break criticals (not backstabs) restore 10% of each attuned spell's combined maximum uses (rounded down) plus 1 use
 - Reworked blocking (physical block, stability from +0 to max upgrade):
-  - 70%, 50–55: Staves, chimes, pyromancy flames
-  - 85%, 60–66: Daggers, straight swords, curved swords, katanas, axes, whips, twinblades, torch, small shields, Shield Crossbow
-  - 88%, 70–77: Greatswords, curved greatswords, thrusting swords, hammers, spears, halberds, scythes, fists, claws, medium shields
-  - 91%, 80–88: Ultra greatswords, greataxes, great hammers, lances, greatshields
+  - 70%, 50–55: Staves, chimes, pyromancy flames, whips
+  - 85%, 60–66: Daggers, straight swords, curved swords, katanas, axes, twinblades, torch, small shields
+  - 88%, 70–77: Greatswords, curved greatswords, thrusting swords, hammers, scythes, fists, claws, medium shields, Shield Crossbow
+  - 91%, 80–88: Ultra greatswords, greataxes, great hammers, spears, halberds, lances, greatshields
 - Upgrade Equipment at every bonfire: after a confirmation, brings every carried weapon, shield and armor piece to the highest upgrade level among carried equipment using the same upgrade materials (Item Box skipped; no materials or souls spent)
 - Sell Items at every bonfire, with the merchants' sell menu
 - Infuse Weapon at every bonfire, with McDuff's native infusion menu. Infusions cost no souls and do not consume the infusion stone, though you still need to hold the stone

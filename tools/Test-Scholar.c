@@ -399,6 +399,11 @@ static int testBlocking(void)
         memcpy(old+0x74, row+0x74, 44);
     }
     CHECK(!memcmp(file, before, sizeof(file)));
+    static const struct { unsigned id; int type; } known[] = {
+        {2800,4}, {2896,4}, {2900,4}, {3000,3}, {3080,3}, {3200,4}, {3210,3}, {3220,4}, {3370,4},
+        {3400,3}, {3600,1}, {3660,1}, {3800,1}, {3910,4}, {3930,1}, {4610,0}, {4630,3}
+    };
+    for (size_t i=0; i<ARRAYSIZE(known); ++i) CHECK(blockClass(known[i].id) == known[i].type);
     return 0;
 }
 
